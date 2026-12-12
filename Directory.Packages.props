@@ -9,6 +9,7 @@
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.16" />
     <!-- Overrides the version Microsoft.Data.Sqlite brings in: 2.1.11 carries a known high severity advisory. -->
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
     <PackageVersion Include="SQLitePCLRaw.core" Version="2.1.14" />
