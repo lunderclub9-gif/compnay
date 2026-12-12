@@ -47,12 +47,14 @@ public static class BackupEndpoints
             try
             {
                 using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
-                using (var dest = new SqliteConnection($"Data Source={tempDb}"))
+                using (var dest = new SqliteConnection($"Data Source={tempDb};Pooling=False"))
                 {
                     source.Open();
                     dest.Open();
                     source.BackupDatabase(dest);
                 }
+                // Release any pooled handle to the snapshot before reading/deleting it.
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
                 // Build plain zip in temp.
                 var tempZip = Path.Combine(Path.GetTempPath(), $"companyguard-{backupId}.zip");
@@ -229,7 +231,7 @@ public static class BackupEndpoints
                 if (!File.Exists(dbPath))
                     return Results.Json(new ApiError(ErrorCodes.Validation, "Base de données absente de l'archive."), statusCode: 400);
 
-                using (var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly"))
+                using (var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False"))
                 {
                     conn.Open();
                     using var cmd = conn.CreateCommand();
