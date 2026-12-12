@@ -17,27 +17,23 @@ public static class ReminderEndpoints
 
         group.MapGet("/reminders", (HttpContext context, DateTimeOffset? from, DateTimeOffset? to) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
-            var items = store.List(validated.Value.UserId, from, to);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
+            var items = store.List(v.Value.UserId, from, to);
             return Results.Ok(items.Select(ToDto).ToList());
         });
 
         group.MapPost("/reminders", (HttpContext context, ReminderCreateRequest request) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
-            var user = identity.FindUserById(validated.Value.UserId);
-            if (user is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Utilisateur introuvable."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderCreate)) return Forbidden();
+            var user = identity.FindUserById(v.Value.UserId);
+            if (user is null) return Unauth();
 
             var reminder = new Reminder
             {
                 Id = Ids.NewString(),
-                UserId = validated.Value.UserId,
+                UserId = v.Value.UserId,
                 Title = request.Title,
                 Description = request.Description,
                 Category = request.Category,
@@ -45,7 +41,7 @@ public static class ReminderEndpoints
                 DueAtUtc = request.DueAtUtc,
                 RecurrenceRule = request.RecurrenceRule,
                 AssignedUserId = request.AssignedUserId,
-                CreatedByUserId = validated.Value.UserId,
+                CreatedByUserId = v.Value.UserId,
                 CreatedAtUtc = DateTimeOffset.UtcNow,
                 UpdatedAtUtc = DateTimeOffset.UtcNow,
             };
@@ -55,23 +51,19 @@ public static class ReminderEndpoints
 
         group.MapGet("/reminders/{id}", (string id, HttpContext context) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
             var r = store.Get(id);
-            if (r is null) return Results.Json(new ApiError(ErrorCodes.NotFound, "Rappel introuvable."), statusCode: 404);
+            if (r is null || r.UserId != v.Value.UserId) return Results.NotFound();
             return Results.Ok(ToDto(r));
         });
 
         group.MapPut("/reminders/{id}", (string id, HttpContext context, ReminderUpdateRequest request) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderUpdate)) return Forbidden();
             var existing = store.Get(id);
-            if (existing is null) return Results.Json(new ApiError(ErrorCodes.NotFound, "Rappel introuvable."), statusCode: 404);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var updated = new Reminder
             {
                 Id = existing.Id,
@@ -99,20 +91,20 @@ public static class ReminderEndpoints
 
         group.MapDelete("/reminders/{id}", (string id, HttpContext context) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderDelete)) return Forbidden();
+            var existing = store.Get(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Delete(id);
             return Results.NoContent();
         });
 
         group.MapPost("/reminders/{id}/complete", (string id, HttpContext context) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderUpdate)) return Forbidden();
+            var existing = store.Get(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Complete(id);
             var r = store.Get(id);
             return r is null ? Results.NotFound() : Results.Ok(ToDto(r));
@@ -120,10 +112,10 @@ public static class ReminderEndpoints
 
         group.MapPost("/reminders/{id}/snooze", (string id, HttpContext context, SnoozeRequest request) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderUpdate)) return Forbidden();
+            var existing = store.Get(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Snooze(id, request.UntilUtc);
             var r = store.Get(id);
             return r is null ? Results.NotFound() : Results.Ok(ToDto(r));
@@ -131,24 +123,35 @@ public static class ReminderEndpoints
 
         group.MapGet("/occurrences", (HttpContext context, DateTimeOffset from, DateTimeOffset to) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
-            var items = store.Occurrences(validated.Value.UserId, from, to);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
+            var items = store.Occurrences(v.Value.UserId, from, to);
             return Results.Ok(items.Select(o => new ReminderOccurrenceDto(o.Id, o.ReminderId, o.DueAtUtc, o.CompletedAtUtc, o.SnoozedUntilUtc)).ToList());
         });
 
         group.MapGet("/calendar", (HttpContext context, DateTimeOffset from, DateTimeOffset to) =>
         {
-            var auth = context.Request.Headers.Authorization.ToString();
-            var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
-            var validated = tokens.Validate(token ?? string.Empty);
-            if (validated is null) return Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
-            var items = store.Calendar(validated.Value.UserId, from, to);
+            var v = Auth(context, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
+            var items = store.Calendar(v.Value.UserId, from, to);
             return Results.Ok(items.Select(ToDto).ToList());
         });
     }
+
+    private static (string UserId, List<string> Perms)? Auth(HttpContext ctx, AccessTokenStore tokens, IdentityStore identity)
+    {
+        var auth = ctx.Request.Headers.Authorization.ToString();
+        var token = auth.StartsWith("Bearer ", StringComparison.Ordinal) ? auth["Bearer ".Length..] : null;
+        var validated = tokens.Validate(token ?? string.Empty);
+        if (validated is null) return null;
+        var user = identity.FindUserById(validated.Value.UserId);
+        if (user is null) return null;
+        var perms = identity.PermissionsForRole(user.RoleId).ToList();
+        return (validated.Value.UserId, perms);
+    }
+
+    private static IResult Unauth() => Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+    private static IResult Forbidden() => Results.Json(new ApiError(ErrorCodes.Forbidden, "Permission refusée."), statusCode: 403);
 
     private static ReminderDto ToDto(Reminder r) => new(
         r.Id, r.UserId, r.Title, r.Description, r.Category, (int)r.Priority, r.DueAtUtc,

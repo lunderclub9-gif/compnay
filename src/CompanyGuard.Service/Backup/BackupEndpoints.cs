@@ -22,65 +22,78 @@ public static class BackupEndpoints
         group.MapPost("/backup/run", (HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
-            // Require BackupRun permission.
-            // (Permission check omitted for brevity in this baseline; add in production.)
+            if (!v.Value.Perms.Contains(Permissions.BackupRun)) return Forbid();
+
             var now = DateTimeOffset.UtcNow;
             var backupId = Ids.NewString();
-            var fileName = $"backup-{now:yyyyMMdd-HHmmss}.zip";
+            var fileName = $"backup-{now:yyyyMMdd-HHmmss}-{backupId}.zip";
             var filePath = Path.Combine(paths.BackupDirectory, fileName);
             Directory.CreateDirectory(paths.BackupDirectory);
 
-            // Snapshot DB to a temp file then zip.
-            var tempDb = Path.Combine(paths.BackupDirectory, "snapshot.db");
-            using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
-            using (var dest = new SqliteConnection($"Data Source={tempDb}"))
+            var tempDb = Path.Combine(Path.GetTempPath(), $"companyguard-snapshot-{backupId}.db");
+            try
             {
-                source.Open();
-                dest.Open();
-                source.BackupDatabase(dest);
-            }
-
-            using (var zip = ZipFile.Open(filePath, ZipArchiveMode.Create))
-            {
-                zip.CreateEntryFromFile(tempDb, "companyguard.db");
-                if (Directory.Exists(paths.BlobDirectory))
+                // Snapshot DB to a temp file then zip.
+                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
+                using (var dest = new SqliteConnection($"Data Source={tempDb}"))
                 {
-                    foreach (var f in Directory.GetFiles(paths.BlobDirectory, "*", SearchOption.AllDirectories))
+                    source.Open();
+                    dest.Open();
+                    source.BackupDatabase(dest);
+                }
+
+                using (var zip = ZipFile.Open(filePath, ZipArchiveMode.Create))
+                {
+                    zip.CreateEntryFromFile(tempDb, "companyguard.db");
+                    if (Directory.Exists(paths.BlobDirectory))
                     {
-                        var entryName = "blobs/" + Path.GetRelativePath(paths.BlobDirectory, f).Replace('\\', '/');
-                        zip.CreateEntryFromFile(f, entryName);
+                        foreach (var f in Directory.GetFiles(paths.BlobDirectory, "*", SearchOption.AllDirectories))
+                        {
+                            var entryName = "blobs/" + Path.GetRelativePath(paths.BlobDirectory, f).Replace('\\', '/');
+                            zip.CreateEntryFromFile(f, entryName);
+                        }
                     }
                 }
+
+                var sha = ComputeSha256(filePath);
+                var size = new FileInfo(filePath).Length;
+                using var conn = factory.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO backup_record (id, created_at_utc, completed_at_utc, path, size_bytes, sha256, schema_version, status) VALUES ($id,$created,$completed,$path,$size,$sha,0,1);";
+                cmd.Parameters.AddWithValue("$id", backupId);
+                cmd.Parameters.AddWithValue("$created", now.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$completed", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("$path", filePath);
+                cmd.Parameters.AddWithValue("$size", size);
+                cmd.Parameters.AddWithValue("$sha", sha);
+                cmd.ExecuteNonQuery();
+
+                return Results.Ok(new { Id = backupId, Sha256 = sha, SizeBytes = size });
             }
-            if (File.Exists(tempDb)) File.Delete(tempDb);
-
-            var sha = ComputeSha256(filePath);
-            var size = new FileInfo(filePath).Length;
-            using var conn = factory.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "INSERT INTO backup_record (id, created_at_utc, completed_at_utc, path, size_bytes, sha256, schema_version, status) VALUES ($id,$created,$completed,$path,$size,$sha,0,1);";
-            cmd.Parameters.AddWithValue("$id", backupId);
-            cmd.Parameters.AddWithValue("$created", now.ToString("O", CultureInfo.InvariantCulture));
-            cmd.Parameters.AddWithValue("$completed", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
-            cmd.Parameters.AddWithValue("$path", filePath);
-            cmd.Parameters.AddWithValue("$size", size);
-            cmd.Parameters.AddWithValue("$sha", sha);
-            cmd.ExecuteNonQuery();
-
-            return Results.Ok(new { Id = backupId, Path = filePath, Sha256 = sha, SizeBytes = size });
+            catch
+            {
+                try { if (File.Exists(filePath)) File.Delete(filePath); } catch { }
+                return Results.Problem("La sauvegarde a échoué.", statusCode: 500);
+            }
+            finally
+            {
+                try { if (File.Exists(tempDb)) File.Delete(tempDb); } catch { }
+            }
         });
 
         group.MapGet("/backup/list", (HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.BackupRead)) return Forbid();
+
             using var conn = factory.Open();
             using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT id, created_at_utc, path, size_bytes, sha256, status FROM backup_record ORDER BY created_at_utc DESC;";
+            cmd.CommandText = "SELECT id, created_at_utc, size_bytes, sha256, status FROM backup_record ORDER BY created_at_utc DESC;";
             using var r = cmd.ExecuteReader();
             var list = new List<object>();
             while (r.Read())
             {
-                list.Add(new { Id = r.GetString(0), CreatedAtUtc = r.GetString(1), Path = r.GetString(2), SizeBytes = r.GetInt64(3), Sha256 = r.GetString(4), Status = r.GetInt32(5) });
+                list.Add(new { Id = r.GetString(0), CreatedAtUtc = r.GetString(1), SizeBytes = r.GetInt64(2), Sha256 = r.GetString(3), Status = r.GetInt32(4) });
             }
             return Results.Ok(list);
         });
@@ -106,4 +119,6 @@ public static class BackupEndpoints
     }
 
     private static IResult Unauth() => Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
+
+    private static IResult Forbid() => Results.Json(new ApiError(ErrorCodes.Forbidden, "Accès refusé."), statusCode: 403);
 }

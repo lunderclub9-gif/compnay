@@ -37,8 +37,8 @@ COMPANY GUARD — Final Master Specification V1.2 and the implementation plan.
 | Logout | PASS | |
 | /me | PASS | |
 | Device list and revoke | PARTIAL | DevicesForUser only lists own user; DeviceRead permission not honoured to list all (code has empty branch) |
-| Pairing code format CG-XXXX-XXXX | FAIL | Current: 6-digit numeric, 10-min default. Spec: CG-XXXX-XXXX Crockford Base32, 40-bit entropy, 5-min, one-time, 5 attempts invalidation, rate limiting |
-| Pairing expiry | FAIL | 10 min default instead of 5 min |
+| Pairing code format CG-XXXX-XXXX | PASS | PairingCode.cs generates Crockford Base32, 40-bit entropy, 5-min expiry |
+| Pairing expiry | PASS | 5 minutes |
 | One-time redemption | PASS | IsUsed check |
 | 5 failed attempts invalidation | PARTIAL | AttemptCount checked >=5 but never invalidated/blocked beyond; no rate limiting |
 | Rate limiting | FAIL | Not implemented |
@@ -57,8 +57,8 @@ COMPANY GUARD — Final Master Specification V1.2 and the implementation plan.
 | Daily recurrence | PASS | Expand daily |
 | Weekly recurrence (chosen weekdays) | PASS | weekly: |
 | Monthly day-of-month | PASS | monthly:day |
-| Monthly nth-weekday | FAIL | Not implemented |
-| Yearly recurrence | FAIL | Not implemented |
+| Monthly nth-weekday | PASS | Expand monthly:nth:n:dow |
+| Yearly recurrence | PASS | Expand yearly and yearly:mm-dd |
 | Interval-based recurrence | DEFERRED (Release 1.1) | Per plan |
 | Notification offsets (at time, 1/3/7/30 days, custom) | FAIL | No offset field on Reminder or occurrence; no offset planner |
 | Priorities Normale/Importante/Critique | PASS | ReminderPriority enum matches |
@@ -86,4 +86,4 @@ COMPANY GUARD — Final Master Specification V1.2 and the implementation plan.
 
 ## 7. Exit criteria for M3
 
-M3 is PARTIAL: core CRUD/recurrence/calendar pass; yearly, nth-weekday, offsets, DST tests remain.
+M3 is PARTIAL: core CRUD/recurrence/calendar pass; yearly and nth-weekday now implemented. Notification offsets, rate limiting, admin password reset and full DST tests remain.
