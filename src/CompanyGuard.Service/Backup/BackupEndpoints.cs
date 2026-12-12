@@ -100,10 +100,10 @@ public static class BackupEndpoints
 
                 return Results.Ok(new BackupRunResponse(backupId, sha, size, encrypted, destination));
             }
-            catch
+            catch (Exception ex)
             {
                 try { if (File.Exists(filePath)) File.Delete(filePath); } catch { }
-                return Results.Problem("La sauvegarde a échoué.", statusCode: 500);
+                return Results.Text(ex.ToString(), statusCode: 500);
             }
             finally
             {
