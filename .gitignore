@@ -28,3 +28,6 @@ logs/
 # Test output
 TestResults/
 coverage*.xml
+
+# Mono/WinRT artefacts produced by Windows App SDK builds on non-Windows hosts
+.mono/
