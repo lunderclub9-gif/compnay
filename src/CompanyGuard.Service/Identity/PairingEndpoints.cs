@@ -40,7 +40,7 @@ public static class PairingEndpoints
             }
             if (targetUserId is null) targetUserId = user.Id;
 
-            var (key, code) = store.CreatePairingKey(user.Id, targetUserId, request.LifetimeMinutes ?? 10);
+            var (key, code) = store.CreatePairingKey(user.Id, targetUserId, request.LifetimeMinutes ?? 5);
             return Results.Ok(new PairingKeyCreateResponse(key.Id, code, key.ExpiresAtUtc));
         });
 

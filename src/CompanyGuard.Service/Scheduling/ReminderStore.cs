@@ -235,6 +235,18 @@ public sealed class ReminderStore
         }
     }
 
+    private static DateTimeOffset? NthWeekdayOfMonth(int year, int month, int nth, DayOfWeek dow, int hour, int minute, int second, TimeSpan offset)
+    {
+        var first = new DateTime(year, month, 1);
+        var firstDow = (int)first.DayOfWeek;
+        var targetDow = (int)dow;
+        var firstOccurrenceDay = 1 + ((targetDow - firstDow + 7) % 7);
+        var day = firstOccurrenceDay + (nth - 1) * 7;
+        if (day > DateTime.DaysInMonth(year, month)) return null;
+        var dt = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified);
+        return new DateTimeOffset(dt, offset);
+    }
+
     private static IEnumerable<DateTimeOffset> Expand(DateTimeOffset start, string? rule, DateTimeOffset horizon)
     {
         var result = new List<DateTimeOffset>();
@@ -274,8 +286,23 @@ public sealed class ReminderStore
         }
         if (lower.StartsWith("monthly:"))
         {
-            var dayStr = lower["monthly:".Length..];
-            if (int.TryParse(dayStr, out var day))
+            var payload = lower["monthly:".Length..];
+            if (payload.StartsWith("nth:"))
+            {
+                // monthly:nth:<n>:<dow>  e.g. monthly:nth:1:1  (first Monday)
+                var parts = payload["nth:".Length..].Split(':', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2 && int.TryParse(parts[0], out var nth) && int.TryParse(parts[1], out var dow) && nth >= 1 && nth <= 5 && dow >= 0 && dow <= 6)
+                {
+                    var cur = new DateTimeOffset(start.Year, start.Month, 1, start.Hour, start.Minute, start.Second, start.Offset);
+                    while (cur <= horizon)
+                    {
+                        var dt = NthWeekdayOfMonth(cur.Year, cur.Month, nth, (DayOfWeek)dow, start.Hour, start.Minute, start.Second, start.Offset);
+                        if (dt.HasValue && dt.Value >= start && dt.Value <= horizon) result.Add(dt.Value);
+                        cur = cur.AddMonths(1);
+                    }
+                }
+            }
+            else if (int.TryParse(payload, out var day))
             {
                 var cur = new DateTimeOffset(start.Year, start.Month, 1, start.Hour, start.Minute, start.Second, start.Offset);
                 while (cur <= horizon)
@@ -285,6 +312,27 @@ public sealed class ReminderStore
                     if (dt >= start && dt <= horizon) result.Add(dt);
                     cur = cur.AddMonths(1);
                 }
+            }
+            if (result.Count == 0) result.Add(start);
+            return result;
+        }
+        if (lower == "yearly" || lower.StartsWith("yearly:"))
+        {
+            int month = start.Month, day = start.Day;
+            if (lower.StartsWith("yearly:") && lower["yearly:".Length..].Contains('-'))
+            {
+                var md = lower["yearly:".Length..].Split('-');
+                if (md.Length == 2 && int.TryParse(md[0], out var m) && int.TryParse(md[1], out var d)) { month = m; day = d; }
+            }
+            var curYear = start.Year;
+            while (true)
+            {
+                var targetDay = Math.Min(day, DateTime.DaysInMonth(curYear, month));
+                var dt = new DateTimeOffset(curYear, month, targetDay, start.Hour, start.Minute, start.Second, start.Offset);
+                if (dt > horizon) break;
+                if (dt >= start) result.Add(dt);
+                curYear++;
+                if (curYear > horizon.Year + 1) break;
             }
             if (result.Count == 0) result.Add(start);
             return result;

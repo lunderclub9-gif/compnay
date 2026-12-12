@@ -372,10 +372,11 @@ public sealed class IdentityStore
     {
         var id = Ids.NewString();
         var now = DateTimeOffset.UtcNow;
-        var expires = now.AddMinutes(lifetimeMinutes <= 0 ? 10 : lifetimeMinutes);
-        // 6-digit code.
-        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
-        var codeHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code)));
+        var expires = now.AddMinutes(lifetimeMinutes <= 0 ? 5 : Math.Min(lifetimeMinutes, 5));
+        // CG-XXXX-XXXX Crockford Base32 code, 40 bits of entropy.
+        var code = PairingCode.Generate();
+        var normalized = PairingCode.Normalize(code);
+        var codeHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
 
         using var connection = _factory.Open();
         using var command = connection.CreateCommand();
@@ -409,7 +410,9 @@ public sealed class IdentityStore
     public PairingKey? FindPairingKeyByCode(string code)
     {
         if (string.IsNullOrWhiteSpace(code)) return null;
-        var codeHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code.Trim())));
+        var normalized = PairingCode.Normalize(code);
+        if (!PairingCode.IsValidShape(normalized)) return null;
+        var codeHash = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
         using var connection = _factory.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
