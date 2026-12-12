@@ -49,12 +49,12 @@ Status legend: IMPLEMENTED / PARTIAL / MISSING / BLOCKED.
 | --- | --- | --- |
 | Secure upload and download | IMPLEMENTED | RecordEndpoints. |
 | Encrypted file storage | IMPLEMENTED | BlobStore. |
-| MIME and file-type validation | MISSING | Only size limit enforced. |
+| MIME and file-type validation | PARTIAL | Allowlist plus magic-byte checks for uploads. |
 | File size limits | IMPLEMENTED | 200 MB limit. |
 | Metadata and search | PARTIAL | Basic LIKE search. |
 | Preview for supported formats, including PDF | MISSING | No preview code. |
 | Attachments linked to records | PARTIAL | Contract/document/task/asset models exist. |
-| Trash and safe deletion | MISSING | No trash or purge. |
+| Trash and safe deletion | PARTIAL | Trash, trash list and 30-day purge endpoints. |
 | Audit events | PARTIAL | Need full operation audit. |
 
 ## 5. Backup and restore
@@ -93,10 +93,10 @@ Status legend: IMPLEMENTED / PARTIAL / MISSING / BLOCKED.
 | Initial and incremental sync | PARTIAL | Pull endpoint with since cursor. |
 | Change sequence pagination | PARTIAL | Limit 500. |
 | Offline outbox | MISSING | No outbox store. |
-| Idempotent operations | MISSING | Push always inserts. |
+| Idempotent operations | PARTIAL | Idempotency key support in sync push. |
 | Tombstones | MISSING | No tombstone handling. |
 | Retry and exponential backoff | MISSING | No client retry logic. |
-| Conflict detection and 409 handling | MISSING | Push always succeeds. |
+| Conflict detection and 409 handling | PARTIAL | Revision conflict detection returns rejected result. |
 | Permission-change handling | PARTIAL | Auth checks on endpoints. |
 | Pull-before-push | MISSING | No client orchestration. |
 | Device revocation | PARTIAL | Device revoke endpoint exists. |
