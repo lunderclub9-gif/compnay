@@ -1,95 +1,99 @@
-# COMPANY GUARD — Repository Audit
+# COMPANY GUARD — Repository Audit Report
 
-**Repository:** lunderclub9-gif/compnay  
-**Audit date:** 2026-12-12  
-**Default branch:** main  
-**Audit baseline commit:** 03bea438ae747247e67e71227baede85d4597809  
-**Status:** Documentation audit; no source code or tests exist yet.
+| Item | Value |
+| --- | --- |
+| Repository | `lunderclub9-gif/compnay` |
+| Specification | COMPANY GUARD — Final Master Specification V1.2 (12 December 2026) |
+| Audit date | 12 December 2026 |
+| Audit type | Read-only inspection through the GitHub integration and the chat workspace |
+| Code changed | None |
+| Status | Complete. Awaiting owner review |
 
-## 1. Executive result
+## 1. How the repository was located
 
-The repository is an empty project shell. Its only committed file is the 9-byte README.md containing “# compnay”. There is no existing application implementation to preserve or reuse. This is a verified finding from the default-branch tree at the audit baseline.
+The brief named a repository called **Company**. No repository with that exact name exists in the connected account `lunderclub9-gif`.
 
-The official repository name is intentionally retained as **compnay**. Do not rename it and do not create a replacement repository.
+| Search | Result |
+| --- | --- |
+| `GET /repos/lunderclub9-gif/Company` | 404 Not Found |
+| Repository name search for `company` in the account | 0 results |
+| Full listing of the account (16 visible repositories, page 1 and 2, forks included) | No repository named `Company` |
 
-## 2. Verified repository state
+The only candidate is `lunderclub9-gif/compnay`. It was created on 12 December 2026 at 00:47 UTC, one minute before the planning session began. The name is a misspelling of “Company”.
 
-| Item | Finding |
-|---|---|
-| Repository | lunderclub9-gif/compnay |
-| Visibility | Public |
-| Default branch | main |
-| Repository size reported by GitHub | 0 KB |
-| Branches visible in audit | main only |
-| Proposed branch | feature/company-guard-v1; absent at audit time |
-| Commits | 1 |
-| Baseline commit | 03bea438ae747247e67e71227baede85d4597809 |
-| Commit message | Initial commit |
-| Commit signature | Verified by GitHub |
-| Root tree | README.md only |
-| Pull requests | 0 open or closed at audit time |
+The owner confirmed the target in writing by returning the URL `https://github.com/lunderclub9-gif/compnay`.
+
+No repository was created, renamed, or replaced during this audit.
+
+## 2. Audit findings
+
+| Area | Finding |
+| --- | --- |
+| Default branch | `main` |
+| All branches | `main` only. Not protected. No rulesets |
+| Branch protection | Disabled (`enabled: false`, no required status checks) |
+| Commits | 1 commit — “Initial commit”, signature verified, author `lunderclub9-gif <lunderclub9@gmail.com>`, 12 December 2026 00:50:59 UTC |
+| Commit SHA | `03bea438ae747247e67e71227baede85d4597809` |
+| Files on `main` | `README.md` only, 9 bytes, content `# compnay` |
+| Pull requests, open | 0 |
+| Pull requests, closed | 0 |
+| Tags | None |
+| Releases | None |
 | Source code | None |
-| Dependency manifests | None |
+| Languages detected | None |
+| Dependencies / lockfiles | None |
+| CI/CD workflows | None |
+| Tests | None |
+| Test coverage | None |
+| Documentation | The README above. No `docs/` folder |
 | Database schemas or migrations | None |
-| Tests or coverage | None |
-| Documentation beyond README | None |
-| CI/CD workflows | None found in the repository tree |
-| Releases and tags | Not used as an implementation baseline; verify again before a release is created |
-| Branch protection | Not represented as an existing project control in this audit; re-check repository settings before first release |
+| Installers or build scripts | None |
+| Issues | 0 open |
+| Repository size | 0 KB |
+| Visibility | Public |
+| Default merge settings | Merge commit, squash and rebase all allowed. Auto-merge disabled. Delete-branch-on-merge disabled |
 
-### 2.1 Baseline tree
+## 3. Classification
 
-- README.md — blob 07e72b32c2163d80ea57097a236d294e8a5c1e61, 9 bytes.
-- Root tree SHA: 4453ac792fcb81e5f32be33418e5a9203548694e.
+**Empty repository.**
 
-### 2.2 Git history
+It is not a partially initialised project, not an existing application, and not a previous implementation. There is nothing to preserve, nothing to migrate, and nothing to reuse.
 
-The only commit is the initial signed commit:
+Consequences:
 
-- SHA: 03bea438ae747247e67e71227baede85d4597809
-- Message: Initial commit
-- Author: lunderclub9-gif
-- Commit date: 2026-12-12T00:50:59Z
-- GitHub signature verification: verified / valid.
+- The implementation starts at M1 with no migration risk.
+- No existing behaviour can regress.
+- The first commit on the development branch is the first artefact of the project.
+- The repository has no protection, no CI and no review rule. The branch strategy in `IMPLEMENTATION_PLAN.md` §23 replaces the missing protection by convention until the owner adds rules.
 
-No earlier project history exists in this repository.
+## 4. Existing code reuse report
 
-## 3. Existing code reuse assessment
+| Candidate | Finding | Decision |
+| --- | --- | --- |
+| `compnay` `README.md` | One line, `# compnay` | Keep unchanged. It is not replaced or rewritten |
+| `lunderclub9-gif/ideall` (C#) | Unrelated application. Not audited file by file | Do not import. Any reuse would need owner approval and an ADR |
+| `lunderclub9-gif/Gamme-` (Kotlin) | Unrelated application | Do not import |
+| Other repositories in the account | Unrelated web projects | Out of scope |
 
-**Result: none.**
+Nothing is reused. No third-party code is imported. Every file of COMPANY GUARD will be new.
 
-There are no source files, projects, build files, tests, schemas, migration scripts, or reusable components in this repository. The neighbouring repositories mentioned during planning are not treated as sources for this project. No code will be imported from them without a separate owner-approved Architecture Decision Record (ADR).
+## 5. Risk to the repository
 
-## 4. Product boundary
+| Risk | Severity | Control |
+| --- | --- | --- |
+| Work committed directly to `main` | High | All work on `feature/company-guard-v1`; pull request only; owner merges |
+| `main` is unprotected | High | Owner should add a ruleset after this PR: require a pull request, block force-push, block deletion |
+| Name misspelling carries into product naming | Low | Product name written as “Company Guard” in all documents; repository name left as-is unless the owner renames it |
+| Second repository with the intended name appears later | Low | This audit records the confirmed URL, so the target is unambiguous |
 
-The source of truth is COMPANY GUARD — Final Master Specification V1.2.
+## 6. Branch decision
 
-COMPANY GUARD is a standalone local-first business operations companion for reminders, recurring deadlines, tasks, calendar, contracts, documents, vehicles/equipment records and maintenance reminders, with Windows and Android clients.
+`feature/company-guard-v1` does not exist. It is created from the tip of `main` (`03bea43`).
 
-It is **not an ERP**. The following remain out of scope: accounting, invoicing, bookkeeping, payroll, inventory/stock management, purchase orders, CRM/sales pipelines, HR records, e-commerce and full project management. No implementer may introduce these modules without a new owner-approved specification.
+If the branch exists when implementation starts, it is inspected before use. It is never deleted, never force-pushed, and never reset.
 
-## 5. Repository strategy
+## 7. What this audit did not check
 
-1. Keep the repository name exactly as lunderclub9-gif/compnay.
-2. Use main as the immutable baseline for the initial documentation branch.
-3. Create feature/company-guard-v1 from the verified main commit.
-4. Work only on feature/company-guard-v1.
-5. Submit changes to main only through a pull request.
-6. Do not merge a PR, change main directly, force-push, rewrite history, delete branches, or remove user data without explicit owner approval.
-7. This initial PR is documentation-only: exactly four files under docs/.
-8. No source code, database migration, installer, workflow, release, tag or product implementation is included in this PR.
-
-## 6. Initial documentation deliverables
-
-- docs/REPOSITORY_AUDIT.md — this report and the verified baseline.
-- docs/IMPLEMENTATION_PLAN.md — scope, architecture, milestone plan, conditional gates and execution controls.
-- docs/ARCHITECTURE_DECISIONS.md — implementation ADRs and the seven pending owner decisions.
-- docs/TRACEABILITY_MATRIX.md — 30 V1.2 acceptance tests and the seven Windows notification tests mapped to deliverables.
-
-## 7. Audit limitations and revalidation
-
-This audit is a snapshot, not a permanent guarantee. Before implementation begins, re-check the branch head and repository tree. Before release, verify branch protection, tags, releases, signing setup, CI status and repository security settings. A repository setting not confirmed by this audit must not be represented as enabled.
-
-## 8. Audit conclusion
-
-There is no legacy application to migrate and no code to reuse. The repository is suitable for a clean, controlled start on feature/company-guard-v1. The first change should be the four planning documents only.
+- The seven pending owner decisions (D1–D7). They remain PENDING and are unaffected by this audit.
+- The ten environment questions of V1.2 §24. They are owner answers, not repository facts.
+- Other repositories in the account, beyond the name check above.
