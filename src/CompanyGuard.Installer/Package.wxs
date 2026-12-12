@@ -29,7 +29,7 @@
             <ComponentGroupRef Id="NotifierFiles" />
             <ComponentGroupRef Id="UpdaterFiles" />
             <ComponentGroupRef Id="Shortcuts" />
-            <ComponentGroupRef Id="DataRoot" />
+            <ComponentGroupRef Id="Acls" />
         </Feature>
 
         <StandardDirectory Id="ProgramFiles64Folder">
@@ -52,6 +52,12 @@
         <ComponentGroup Id="ServiceFiles" Directory="SERVICEDIR">
             <Component Id="ServiceExecutable" Guid="*">
                 <File Id="ServiceExe" Source="publish\service\CompanyGuard.Service.exe" KeyPath="yes" />
+                <!--
+                    Least privilege: the service runs as its own virtual service account, not as
+                    LocalSystem. NT SERVICE\CompanyGuardService exists only while the service is
+                    installed, has no password, cannot log on interactively, and holds no privilege
+                    beyond what the ACLs below grant. The service name must match the account.
+                -->
                 <ServiceInstall Id="ServiceInstall"
                                 Name="CompanyGuardService"
                                 DisplayName="COMPANY GUARD Service"
@@ -59,7 +65,8 @@
                                 Start="auto"
                                 Type="ownProcess"
                                 ErrorControl="normal"
-                                Account="LocalSystem" />
+                                Account="NT SERVICE\CompanyGuardService"
+                                Interactive="no" />
                 <ServiceControl Id="ServiceControl"
                                 Name="CompanyGuardService"
                                 Start="install"
@@ -109,11 +116,27 @@
             </Component>
         </ComponentGroup>
 
-        <ComponentGroup Id="DataRoot" Directory="DATAROOTFOLDER">
-            <Component Id="DataRootAcl" Guid="*" Permanent="yes">
+        <!--
+            Directory ACLs. The program files stay read-only for the service and for users; the
+            data root is writable for the service account and administrators only, and is marked
+            Permanent so an uninstall keeps every company document.
+            The service itself narrows the sub-directories (db, config, logs, blobs, backups,
+            secrets, pki) at first start through AclHardener.
+        -->
+        <ComponentGroup Id="Acls">
+            <Component Id="InstallFolderAcl" Directory="INSTALLFOLDER" Guid="*">
+                <CreateFolder>
+                    <Permission User="Administrators" GenericAll="yes" />
+                    <Permission User="NT SERVICE\CompanyGuardService" Read="yes" ReadAndExecute="yes" />
+                    <Permission User="Users" Read="yes" ReadAndExecute="yes" />
+                </CreateFolder>
+                <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="InstallFolderAcl" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+            <Component Id="DataRootAcl" Directory="DATAROOTFOLDER" Guid="*" Permanent="yes">
                 <CreateFolder>
                     <Permission User="SYSTEM" GenericAll="yes" />
                     <Permission User="Administrators" GenericAll="yes" />
+                    <Permission User="NT SERVICE\CompanyGuardService" GenericAll="yes" />
                 </CreateFolder>
                 <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="DataRoot" Type="string" Value="[DATAROOTFOLDER]" KeyPath="yes" />
             </Component>

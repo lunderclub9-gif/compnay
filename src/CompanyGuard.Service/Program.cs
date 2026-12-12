@@ -68,7 +68,7 @@ var loopbackPort = int.TryParse(
     out var configuredPort) ? configuredPort : 7443;
 
 // The interactive user that may receive notifications. Without it the pipe refuses everything.
-var notificationUserSid = Environment.GetEnvironmentVariable("COMPANYGUARD_NOTIFIER_USER_SID");
+var notificationUserSid = NotificationUserConfiguration.Resolve();
 
 var options = new ServiceHostOptions
 {

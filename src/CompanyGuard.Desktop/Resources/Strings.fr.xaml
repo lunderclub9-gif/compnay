@@ -12,6 +12,7 @@
     <sys:String x:Key="Step1ServiceOk">Le service local répond.</sys:String>
     <sys:String x:Key="Step1ServiceDown">Le service local ne répond pas. Vérifiez que le service COMPANY GUARD est démarré, puis réessayez.</sys:String>
     <sys:String x:Key="Retry">Réessayer</sys:String>
+    <sys:String x:Key="ServiceStateLabel">État du service</sys:String>
 
     <sys:String x:Key="Step2Title">Kit de récupération</sys:String>
     <sys:String x:Key="Step2Body">Le kit de récupération contient la clé qui ouvre les données. Sans lui, une panne du disque rend les données définitivement illisibles. Enregistrez-le sur un support séparé, puis vérifiez-le.</sys:String>
