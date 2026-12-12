@@ -24,26 +24,35 @@ jobs:
       - name: Build
         run: dotnet build CompanyGuard.slnx -c Release --no-restore
       - name: Tests
-        run: dotnet test CompanyGuard.slnx -c Release --no-build --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal"
+        run: dotnet test CompanyGuard.slnx -c Release --no-build --results-directory TestResults --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal"
       - name: Report test failures as annotations
         if: failure()
         shell: pwsh
         run: |
-          $failed = 0
-          Get-ChildItem -Recurse -Filter tests.trx | ForEach-Object {
-            $doc = New-Object System.Xml.XmlDocument
-            $doc.Load($_.FullName)
-            foreach ($node in $doc.GetElementsByTagName('UnitTestResult')) {
-              if ($node.outcome -ne 'Passed' -and $node.outcome -ne 'NotExecuted') {
-                $failed++
-                $message = $node.GetElementsByTagName('Message') | Select-Object -First 1
-                $text = if ($message) { $message.InnerText } else { 'no message' }
-                $text = ($text -replace "`r?`n", ' ').Substring(0, [Math]::Min(400, $text.Length))
-                Write-Host "::error::$($node.testName) => $text"
-              }
+          $ErrorActionPreference = 'Continue'
+          $files = @(Get-ChildItem -Path "$env:GITHUB_WORKSPACE" -Recurse -Filter *.trx -ErrorAction SilentlyContinue)
+          Write-Host "TRX files: $($files.Count)"
+          foreach ($file in $files) {
+            try {
+              $doc = New-Object System.Xml.XmlDocument
+              $doc.Load($file.FullName)
+            } catch {
+              Write-Host "Cannot read $($file.FullName)"
+              continue
+            }
+            $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
+            $ns.AddNamespace('t', 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
+            foreach ($node in $doc.SelectNodes('//t:UnitTestResult', $ns)) {
+              $outcome = $node.GetAttribute('outcome')
+              if ($outcome -eq 'Passed' -or $outcome -eq 'NotExecuted') { continue }
+              $name = $node.GetAttribute('testName')
+              $message = $node.SelectSingleNode('.//t:Message', $ns)
+              $text = if ($message -and $message.InnerText) { $message.InnerText } else { 'no message' }
+              $text = ($text -replace '\s+', ' ')
+              if ($text.Length -gt 300) { $text = $text.Substring(0, 300) }
+              Write-Host "::error title=$name::$name => $text"
             }
           }
-          Write-Host "Failed test results: $failed"
 
   linux:
     name: Linux — service, data and contracts

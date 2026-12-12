@@ -82,8 +82,17 @@ public sealed class NotificationPipeTests
         {
             await bad.ConnectAsync(5000, CancellationToken.None);
             await PipeFraming.WriteFrameAsync(bad, "pas du json"u8.ToArray(), CancellationToken.None);
-            var answer = await PipeFraming.ReadFrameAsync(bad, CancellationToken.None);
-            Assert.Null(answer);
+
+            // The server closes the connection on a protocol violation. Windows may report that
+            // as end-of-stream or as a broken pipe; both mean the same thing to the client.
+            try
+            {
+                var answer = await PipeFraming.ReadFrameAsync(bad, CancellationToken.None);
+                Assert.Null(answer);
+            }
+            catch (IOException)
+            {
+            }
         }
 
         using var good = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);

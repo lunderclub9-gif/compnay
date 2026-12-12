@@ -2,18 +2,21 @@ using System.IO.Pipes;
 using System.Security.Principal;
 using CompanyGuard.Contracts;
 using CompanyGuard.Notifier;
+using Microsoft.Windows.AppNotifications;
 
 // COMPANY GUARD notifier. One instance per interactive user session.
 //
-// It has no window, no tray icon and no timer: it blocks on a named pipe read and shows a toast
-// when a message arrives. ADR-003, V1.2 §5.2 and §6.2.
+// It has no window, no tray icon and no timer: it blocks on a named pipe read and shows a
+// notification when a message arrives. ADR-003, V1.2 §5.2 and §6.2.
 //
-// M1 SPIKE: this process is the technical validation of the toast path (AUMID registration,
-// rendering from an interactive session, memory use). It is not yet the final notification
-// architecture. See docs/M1_STATUS.md.
+// The notification stack is the Windows App SDK (AppNotificationManager), not the legacy
+// Windows.UI.Notifications toast API. Registration happens once at start-up, an activation
+// arrives through AppNotificationManager.NotificationInvoked, and Unregister runs at shutdown.
+//
+// M1 SPIKE: this process validates the notification path on a real Windows session. See
+// docs/M1_STATUS.md for what was run and what is still NOT RUN.
 
 const string Aumid = "CompanyGuard.Notifier";
-const string DefaultPipeName = "companyguard.notify.m1";
 
 using var singleInstance = new Mutex(initiallyOwned: true, $@"Local\CompanyGuard.Notifier", out var createdNew);
 if (!createdNew)
@@ -21,15 +24,26 @@ if (!createdNew)
     return 0;
 }
 
+// The AUMID keeps the Start-menu shortcut identity and the process identity aligned.
 NativeMethods.SetCurrentProcessExplicitAppUserModelID(Aumid);
 
 var sid = WindowsIdentity.GetCurrent().User?.Value;
-var pipeName = string.IsNullOrEmpty(sid) ? DefaultPipeName : NamedPipeName.ForUser(sid);
+var pipeName = string.IsNullOrEmpty(sid) ? "companyguard.notify.m1" : NamedPipeName.ForUser(sid);
 using var stop = new CancellationTokenSource();
 
 try
 {
-    await RunAsync(pipeName, Aumid, stop.Token);
+    using var presenter = new ToastPresenter(OnNotificationActivated);
+    presenter.Register();
+
+    Console.CancelKeyPress += (_, eventArgs) =>
+    {
+        eventArgs.Cancel = true;
+        stop.Cancel();
+    };
+
+    await RunAsync(pipeName, presenter, stop.Token);
+    presenter.Unregister();
     return 0;
 }
 catch (Exception exception)
@@ -38,9 +52,16 @@ catch (Exception exception)
     return 1;
 }
 
-static async Task RunAsync(string pipeName, string aumid, CancellationToken cancellationToken)
+// A notification was clicked. M1 records the activation and its arguments; the desktop route
+// belongs to the milestone that introduces the window, so nothing is launched from here yet.
+static void OnNotificationActivated(AppNotificationActivatedEventArgs args)
 {
-    var presenter = new ToastPresenter(aumid);
+    var detail = string.IsNullOrWhiteSpace(args.Argument) ? "(sans argument)" : args.Argument;
+    NativeMethods.WriteEventLog("COMPANY GUARD — Notification", $"Notification activée : {detail}");
+}
+
+static async Task RunAsync(string pipeName, ToastPresenter presenter, CancellationToken cancellationToken)
+{
     var delay = TimeSpan.FromSeconds(2);
 
     while (!cancellationToken.IsCancellationRequested)
@@ -57,6 +78,7 @@ static async Task RunAsync(string pipeName, string aumid, CancellationToken canc
             await pipe.ConnectAsync(5000, cancellationToken).ConfigureAwait(false);
             delay = TimeSpan.FromSeconds(2);
 
+            // Blocking read: the process uses no CPU while it waits for the service.
             while (!cancellationToken.IsCancellationRequested)
             {
                 var frame = await PipeFraming.ReadFrameAsync(pipe, cancellationToken).ConfigureAwait(false);
@@ -72,7 +94,10 @@ static async Task RunAsync(string pipeName, string aumid, CancellationToken canc
                 }
 
                 var delivered = presenter.Show(message);
-                var ack = new NotificationAck(message.Id, delivered, delivered ? null : "Windows a refusé la notification.");
+                var ack = new NotificationAck(
+                    message.Id,
+                    delivered,
+                    delivered ? null : "Windows a refusé la notification.");
                 await PipeFraming.WriteFrameAsync(pipe, PipeMessages.Serialize(ack), cancellationToken).ConfigureAwait(false);
             }
         }
@@ -82,7 +107,8 @@ static async Task RunAsync(string pipeName, string aumid, CancellationToken canc
         }
         catch (TimeoutException)
         {
-            // The service is not running yet. Wait longer each time; this is not a poll loop.
+            // The service is not running yet. This is a reconnect backoff, not a poll: each wait
+            // blocks and doubles up to 30 seconds while the service is absent.
         }
         catch (IOException)
         {

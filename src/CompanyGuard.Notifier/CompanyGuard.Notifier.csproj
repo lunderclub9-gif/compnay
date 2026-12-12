@@ -6,8 +6,16 @@
     <AssemblyName>CompanyGuard.Notifier</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <!--
+      Unpackaged process: AppNotificationManager registers the COM activation itself, so no MSIX
+      identity and no manual AUMID wiring is needed. The Windows App Runtime must be installed on
+      the machine (see docs/M1_STATUS.md, notification spike).
+    -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>false</WindowsAppSDKSelfContained>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="System.Diagnostics.EventLog" />
     <ProjectReference Include="../CompanyGuard.Contracts/CompanyGuard.Contracts.csproj" />
   </ItemGroup>
