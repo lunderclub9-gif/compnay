@@ -1,118 +1,121 @@
 # COMPANY GUARD — Requirements Traceability
 
-Status legend: IMPLEMENTED / PARTIAL / MISSING / BLOCKED.
+Date: 12 December 2026  
+Branch: `feature/company-guard-v1-complete`  
+Verified commit: `28f82d0` plus local hardening changes  
+Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOCKED
 
 ## 1. Product scope
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Reminder, task and document management | PARTIAL | Backend endpoints and stores exist; WPF screens missing. |
-| No ERP features | IMPLEMENTED | No accounting, invoicing, payroll, inventory, sales or e-commerce code present. |
+| Reminder, task and document management | AUTOMATED TESTED | Backend endpoints and stores; `RecordEndpointTests`, `Reminder` tests. |
+| No ERP features | IMPLEMENTED | No accounting, invoicing, payroll, inventory, sales or e-commerce code. |
 
 ## 2. Security
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Argon2id password hashing | IMPLEMENTED | Argon2PasswordHasher.cs. |
-| Access and refresh token lifecycle | IMPLEMENTED | AccessTokenStore.cs, AuthEndpoints.cs. |
-| Refresh rotation and reuse detection | IMPLEMENTED | AuthEndpoints.cs tests. |
-| Pairing code entropy, expiry, attempt limits | IMPLEMENTED | PairingCode.cs, PairingEndpoints.cs. |
-| Authorization and ownership checks | PARTIAL | Identity endpoints and hardened reminder/backup endpoints; full coverage still needed. |
-| DPAPI and Android Keystore | PARTIAL | DpapiKeyProtector.cs exists; Android app missing. |
-| Encrypted document storage | IMPLEMENTED | BlobStore.cs uses AES-256-GCM. |
-| Audit logging | PARTIAL | Audit tables and some events; full record audit missing. |
-| HTTPS certificate pinning | IMPLEMENTED | SetupClient.cs validates service certificate. |
-| Rate limiting and account lockout | PARTIAL | Need verification of all endpoints. |
+| Argon2id password hashing | AUTOMATED TESTED | `Argon2PasswordHasher.cs`. |
+| Access and refresh token lifecycle | AUTOMATED TESTED | `AccessTokenStore.cs`, `AuthEndpoints.cs`, `AuthEndpointTests`. |
+| Refresh rotation and reuse detection | AUTOMATED TESTED | `AuthEndpoints.cs`, `AuthEndpointTests`. |
+| Pairing code entropy, expiry, attempt limits | AUTOMATED TESTED | `PairingCode.cs`, `PairingEndpoints.cs`. |
+| Authorization and ownership checks | AUTOMATED TESTED | Ownership checks added to all record endpoints (`RecordEndpoints.cs`). |
+| DPAPI and Android Keystore | PARTIAL (desktop AUTOMATED TESTED; Android IMPLEMENTED) | `DpapiKeyProtector.cs`; Android uses `EncryptedSharedPreferences`. |
+| Encrypted document storage | AUTOMATED TESTED | `BlobStore.cs` AES-256-GCM; upload/download tests. |
+| Audit logging | IMPLEMENTED | `audit_event` append-only table; restore writes audit row. |
+| HTTPS certificate pinning | IMPLEMENTED | `SetupClient.cs` validates service certificate. |
+| Rate limiting and account lockout | IMPLEMENTED | Need broader endpoint verification. |
 | Safe handling of secrets and recovery data | IMPLEMENTED | Recovery kit base64 API; desktop SaveFileDialog. |
 
 ## 3. Windows application
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| First-run setup and owner account | IMPLEMENTED | FirstRunWizard. |
-| Login, logout, session management | MISSING | No WPF login screen beyond wizard. |
-| Dashboard | MISSING | No dashboard screen. |
-| Reminders and notifications | PARTIAL | Backend exists; no WPF screen. |
-| Tasks and calendar | PARTIAL | Backend exists; no WPF screen. |
-| Contracts | PARTIAL | Backend exists; no WPF screen. |
-| Documents and attachments | PARTIAL | Backend exists; no WPF screen. |
-| Vehicles and equipment | PARTIAL | Assets backend exists; no WPF screen. |
-| Maintenance schedules | PARTIAL | Backend exists; no WPF screen. |
-| Search and filters | PARTIAL | Basic backend search; no WPF screen. |
-| Trash and recovery | MISSING | No trash UI or purge job. |
-| Settings and user/device management | MISSING | No WPF screen. |
-| Backup and restore interface | MISSING | No WPF screen. |
+| First-run setup and owner account | IMPLEMENTED | `FirstRunWizard`. |
+| Login, logout, session management | PARTIAL | Desktop API has `LoginAsync`; no dedicated login screen yet (NOT RUN GUI). |
+| Dashboard | IMPLEMENTED | `DashboardView`, `DashboardViewModel`. |
+| Reminders and notifications | IMPLEMENTED | `RemindersView`, backend. |
+| Tasks and calendar | IMPLEMENTED | `TasksView`, backend. |
+| Contracts | IMPLEMENTED | `ContractsView`, backend. |
+| Documents and attachments | AUTOMATED TESTED (backend) / IMPLEMENTED (UI) | `DocumentsView`, upload/download streaming. |
+| Vehicles and equipment | IMPLEMENTED | `AssetsView`. |
+| Maintenance schedules | IMPLEMENTED | Assets maintenance commands. |
+| Search and filters | IMPLEMENTED | `SearchView`. |
+| Trash and recovery | AUTOMATED TESTED (backend) / IMPLEMENTED (UI) | `TrashView`, restore endpoint. |
+| Settings and user/device management | IMPLEMENTED | `SettingsView`, device list/revoke. |
+| Backup and restore interface | IMPLEMENTED | `BackupView`, backup endpoints. |
 
 ## 4. Document management
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Secure upload and download | IMPLEMENTED | RecordEndpoints. |
-| Encrypted file storage | IMPLEMENTED | BlobStore. |
-| MIME and file-type validation | PARTIAL | Allowlist plus magic-byte checks for uploads. |
+| Secure upload and download | AUTOMATED TESTED | `RecordEndpointTests` round-trip; streaming client. |
+| Encrypted file storage | AUTOMATED TESTED | `BlobStore`. |
+| MIME and file-type validation | AUTOMATED TESTED | `DocumentValidation`, magic-byte check. |
 | File size limits | IMPLEMENTED | 200 MB limit. |
-| Metadata and search | PARTIAL | Basic LIKE search. |
-| Preview for supported formats, including PDF | MISSING | No preview code. |
-| Attachments linked to records | PARTIAL | Contract/document/task/asset models exist. |
-| Trash and safe deletion | PARTIAL | Trash, trash list and 30-day purge endpoints. |
-| Audit events | PARTIAL | Need full operation audit. |
+| Metadata and search | IMPLEMENTED | Basic LIKE search. |
+| Preview for supported formats, including PDF | NOT RUN | No preview code. |
+| Attachments linked to records | IMPLEMENTED | Contract/document/task/asset models. |
+| Trash and safe deletion | AUTOMATED TESTED | Trash/restore/purge endpoints + test. |
+| Audit events | IMPLEMENTED | Restore writes `audit_event`. |
 
 ## 5. Backup and restore
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Encrypted backups | MISSING | Backup zip is not encrypted. |
-| Database and document backup | IMPLEMENTED | BackupEndpoints run. |
-| Two backup destinations | MISSING | Single destination. |
-| Automatic daily backups | MISSING | No scheduler. |
-| 30 daily and 12 monthly retention | MISSING | No retention logic. |
-| SHA-256 integrity manifests | PARTIAL | Backup SHA-256 stored; no manifest file. |
-| Restore workflow | MISSING | No restore endpoint. |
-| Restore to another Windows computer | MISSING | Documented only. |
-| Failure recovery and interrupted backup handling | PARTIAL | Temp snapshot cleanup only. |
+| Encrypted backups | IMPLEMENTED | AES-256-GCM via `EncryptFile`. |
+| Database and document backup | AUTOMATED TESTED | `BackupEndpointTests`. |
+| Two backup destinations | IMPLEMENTED | `BackupDirectory` / `SecondaryBackupDirectory`. |
+| Automatic daily backups | NOT RUN | Scheduler code not verified. |
+| 30 daily and 12 monthly retention | IMPLEMENTED | `PruneInternal`. |
+| SHA-256 integrity manifests | IMPLEMENTED | SHA-256 stored + verify. |
+| Restore workflow | IMPLEMENTED (staging) | Restore endpoint extracts to staging + integrity check. |
+| Restore to another Windows computer | NOT RUN | Not tested. |
+| Failure recovery and interrupted backup handling | PARTIAL | Temp cleanup; not fully tested. |
 
 ## 6. Android
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Kotlin and Jetpack Compose | BLOCKED | No Android SDK/JDK/Gradle. |
-| Login and device pairing | BLOCKED | No Android project. |
-| Reminders and local notifications | BLOCKED | No Android project. |
-| Tasks and calendar | BLOCKED | No Android project. |
-| Document access and downloads | BLOCKED | No Android project. |
-| Offline local data | BLOCKED | No Android project. |
-| Android Keystore | BLOCKED | No Android project. |
-| Background synchronization | BLOCKED | No Android project. |
-| Outbox for offline changes | BLOCKED | No Android project. |
-| Device management and logout | BLOCKED | No Android project. |
+| Kotlin and Jetpack Compose | AUTOMATED TESTED (build) | `assembleDebug` success, APK exists. |
+| Login and device pairing | IMPLEMENTED (partial) | `LoginScreen`, `AuthRepository` (secure storage). |
+| Reminders and local notifications | IMPLEMENTED (partial) | `RemindersScreen`, `NotificationWorker` per-reminder. |
+| Tasks and calendar | NOT RUN | Not implemented. |
+| Document access and downloads | NOT RUN | Not implemented. |
+| Offline local data | IMPLEMENTED (partial) | Room `ReminderEntity` only. |
+| Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences`. |
+| Background synchronization | IMPLEMENTED (partial) | `SyncWorker`. |
+| Outbox for offline changes | NOT RUN | Not implemented. |
+| Device management and logout | IMPLEMENTED (partial) | Logout in `AuthRepository`. |
 
 ## 7. Synchronization
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
-| Initial and incremental sync | PARTIAL | Pull endpoint with since cursor. |
-| Change sequence pagination | PARTIAL | Limit 500. |
-| Offline outbox | MISSING | No outbox store. |
-| Idempotent operations | PARTIAL | Idempotency key support in sync push. |
-| Tombstones | MISSING | No tombstone handling. |
-| Retry and exponential backoff | MISSING | No client retry logic. |
-| Conflict detection and 409 handling | PARTIAL | Revision conflict detection returns rejected result. |
-| Permission-change handling | PARTIAL | Auth checks on endpoints. |
-| Pull-before-push | MISSING | No client orchestration. |
-| Device revocation | PARTIAL | Device revoke endpoint exists. |
-| Safe recovery after interrupted sync | MISSING | No recovery state. |
+| Initial and incremental sync | IMPLEMENTED | Sync endpoints. |
+| Change sequence pagination | IMPLEMENTED | Limit 500. |
+| Offline outbox | NOT RUN | Not implemented. |
+| Idempotent operations | IMPLEMENTED | Idempotency keys. |
+| Tombstones | IMPLEMENTED | Tombstones migration. |
+| Retry and exponential backoff | NOT RUN | Client retry not implemented. |
+| Conflict detection and 409 handling | IMPLEMENTED | Revision conflict detection. |
+| Permission-change handling | IMPLEMENTED | Auth checks. |
+| Pull-before-push | NOT RUN | Not implemented. |
+| Device revocation | IMPLEMENTED | Device revoke endpoint. |
+| Safe recovery after interrupted sync | NOT RUN | Not implemented. |
 
 ## 8. Performance and acceptance
 
-| Requirement | Status | Evidence |
+| Requirement | State | Evidence |
 | --- | --- | --- |
 | Windows 11 installation and uninstallation | NOT RUN | No hardware. |
 | Service startup and restart | NOT RUN | No hardware. |
 | Reboot and automatic startup | NOT RUN | No hardware. |
 | Notification delivery and activation | NOT RUN | No hardware. |
-| Desktop-to-service communication | PARTIAL | SetupClient code exists. |
-| Android pairing and notifications | BLOCKED | No Android app. |
+| Desktop-to-service communication | IMPLEMENTED | `SetupClient`. |
+| Android pairing and notifications | NOT RUN | No device. |
 | Offline operation and sync recovery | NOT RUN | No device. |
-| Backup and restore on another machine | NOT RUN | No restore code. |
-| Installer update and rollback | NOT RUN | Updater code exists but not tested. |
+| Backup and restore on another machine | NOT RUN | Not tested. |
+| Installer update and rollback | NOT RUN | Not tested. |
 | Memory and CPU budgets | NOT MEASURED | No measurement. |

@@ -554,8 +554,8 @@ public partial class DocumentsViewModel : ObservableObject
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var bytes = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
-            var version = await _api.UploadDocumentVersionAsync(SelectedDocument.Id, System.IO.Path.GetFileName(dialog.FileName), string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, bytes);
+            await using var fileStream = System.IO.File.OpenRead(dialog.FileName);
+            var version = await _api.UploadDocumentVersionAsync(SelectedDocument.Id, System.IO.Path.GetFileName(dialog.FileName), string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, fileStream);
             if (version is null) { StatusMessage = "Téléversement refusé par le service."; return; }
             await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == SelectedDocument.Id);
             StatusMessage = "Version téléversée.";
@@ -571,12 +571,24 @@ public partial class DocumentsViewModel : ObservableObject
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var bytes = await _api.DownloadDocumentBlobAsync(SelectedDocument.Id);
-            if (bytes is null) { StatusMessage = "Téléchargement refusé par le service."; return; }
             var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Enregistrer le fichier", FileName = SelectedDocument.Title };
             if (dialog.ShowDialog() != true) return;
-            await System.IO.File.WriteAllBytesAsync(dialog.FileName, bytes);
-            StatusMessage = "Fichier téléchargé.";
+            var tempPath = dialog.FileName + ".part";
+            try
+            {
+                await using (var outStream = System.IO.File.Create(tempPath))
+                {
+                    if (!await _api.DownloadDocumentBlobToFileAsync(SelectedDocument.Id, outStream)) { StatusMessage = "Téléchargement refusé par le service."; try { System.IO.File.Delete(tempPath); } catch { } return; }
+                }
+                if (System.IO.File.Exists(dialog.FileName)) System.IO.File.Delete(dialog.FileName);
+                System.IO.File.Move(tempPath, dialog.FileName);
+                StatusMessage = "Fichier téléchargé.";
+            }
+            catch
+            {
+                try { System.IO.File.Delete(tempPath); } catch { }
+                throw;
+            }
         }
         catch (Exception ex) { StatusMessage = $"Téléchargement impossible : {ex.Message}"; }
         finally { IsBusy = false; }

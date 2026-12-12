@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -355,8 +356,14 @@ public sealed class CompanyGuardApiClient : IDisposable
 
     public async Task<DocumentVersionDto?> UploadDocumentVersionAsync(string id, string fileName, string? mimeType, byte[] content, CancellationToken ct = default)
     {
+        using var stream = new MemoryStream(content);
+        return await UploadDocumentVersionAsync(id, fileName, mimeType, stream, ct);
+    }
+
+    public async Task<DocumentVersionDto?> UploadDocumentVersionAsync(string id, string fileName, string? mimeType, Stream content, CancellationToken ct = default)
+    {
         using var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(content);
+        var fileContent = new StreamContent(content);
         if (!string.IsNullOrWhiteSpace(mimeType)) fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mimeType);
         form.Add(fileContent, "file", fileName);
         using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.Versions(id)) { Content = form };
@@ -368,13 +375,22 @@ public sealed class CompanyGuardApiClient : IDisposable
 
     public async Task<byte[]?> DownloadDocumentBlobAsync(string id, string? versionId = null, CancellationToken ct = default)
     {
+        using var ms = new MemoryStream();
+        if (!await DownloadDocumentBlobToFileAsync(id, ms, versionId, ct)) return null;
+        return ms.ToArray();
+    }
+
+    public async Task<bool> DownloadDocumentBlobToFileAsync(string id, Stream destination, string? versionId = null, CancellationToken ct = default)
+    {
         var url = ApiRoutes.Documents.Blob(id);
         if (!string.IsNullOrWhiteSpace(versionId)) url += "?versionId=" + Uri.EscapeDataString(versionId);
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
         AddAuth(req);
-        var resp = await _http.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return null;
-        return await resp.Content.ReadAsByteArrayAsync(ct);
+        var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!resp.IsSuccessStatusCode) return false;
+        await using var src = await resp.Content.ReadAsStreamAsync(ct);
+        await src.CopyToAsync(destination, ct);
+        return true;
     }
 
     public async Task<AssetDto?> CreateAssetAsync(AssetCreateRequest request, CancellationToken ct = default)

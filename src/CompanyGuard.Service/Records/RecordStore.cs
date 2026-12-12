@@ -133,7 +133,7 @@ public sealed class RecordStore
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
     }
-    public void RestoreDocument(string id)
+    public void RestoreDocument(string id, string? actorUserId = null)
     {
         var now = DateTimeOffset.UtcNow;
         using var conn = _factory.Open();
@@ -142,6 +142,22 @@ public sealed class RecordStore
         cmd.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
+
+        // Append-only audit event for the restore action.
+        try
+        {
+            using var auditCmd = conn.CreateCommand();
+            auditCmd.CommandText = "INSERT INTO audit_event (id, occurred_at_utc, actor_user_id, action, entity_type, entity_id, outcome, detail_json) VALUES ($id,$now,$actor,'document.restore','document',$entity,'success',NULL);";
+            auditCmd.Parameters.AddWithValue("$id", Ids.NewString());
+            auditCmd.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            auditCmd.Parameters.AddWithValue("$actor", (object?)actorUserId ?? DBNull.Value);
+            auditCmd.Parameters.AddWithValue("$entity", id);
+            auditCmd.ExecuteNonQuery();
+        }
+        catch
+        {
+            // Audit failure must not roll back the restore; the database is append-only.
+        }
     }
     public void DeleteDocument(string id)
     {

@@ -46,14 +46,15 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ContractRead)) return Forbidden();
             var c = store.GetContract(id);
-            return c is null ? Results.NotFound() : Results.Ok(ToDto(c));
+            if (c is null || c.UserId != v.Value.UserId) return Results.NotFound();
+            return Results.Ok(ToDto(c));
         });
         group.MapPut("/contracts/{id}", (string id, HttpContext ctx, ContractUpdateRequest req) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ContractUpdate)) return Forbidden();
             var existing = store.GetContract(id);
-            if (existing is null) return Results.NotFound();
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var now = DateTimeOffset.UtcNow;
             var c = new Contract
             {
@@ -70,6 +71,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ContractDelete)) return Forbidden();
+            var existingContract = store.GetContract(id);
+            if (existingContract is null || existingContract.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteContract(id);
             return Results.NoContent();
         });
@@ -100,14 +103,15 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
             var d = store.GetDocument(id);
-            return d is null ? Results.NotFound() : Results.Ok(ToDto(d));
+            if (d is null || d.UserId != v.Value.UserId) return Results.NotFound();
+            return Results.Ok(ToDto(d));
         });
         group.MapPut("/documents/{id}", (string id, HttpContext ctx, DocumentUpdateRequest req) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentUpload)) return Forbidden();
             var existing = store.GetDocument(id);
-            if (existing is null) return Results.NotFound();
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var now = DateTimeOffset.UtcNow;
             var d = new Document
             {
@@ -124,6 +128,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
+            var trashDoc = store.GetDocument(id);
+            if (trashDoc is null || trashDoc.UserId != v.Value.UserId) return Results.NotFound();
             store.TrashDocument(id);
             return Results.NoContent();
         });
@@ -132,14 +138,16 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
             var doc = store.GetDocument(id);
-            if (doc is null || doc.TrashedAtUtc is null) return Results.NotFound();
-            store.RestoreDocument(id);
+            if (doc is null || doc.UserId != v.Value.UserId || doc.TrashedAtUtc is null) return Results.NotFound();
+            store.RestoreDocument(id, v.Value.UserId);
             return Results.NoContent();
         });
         group.MapDelete("/documents/{id}", (string id, HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
+            var deleteDoc = store.GetDocument(id);
+            if (deleteDoc is null || deleteDoc.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteDocument(id);
             return Results.NoContent();
         });
@@ -147,6 +155,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
+            var versionsDoc = store.GetDocument(id);
+            if (versionsDoc is null || versionsDoc.UserId != v.Value.UserId) return Results.NotFound();
             var versions = store.ListVersions(id).Select(ToDto).ToList();
             return Results.Ok(versions);
         });
@@ -156,7 +166,7 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentUpload)) return Forbidden();
             var doc = store.GetDocument(id);
-            if (doc is null) return Results.NotFound();
+            if (doc is null || doc.UserId != v.Value.UserId) return Results.NotFound();
             if (!ctx.Request.HasFormContentType) return Results.BadRequest(new ApiError(ErrorCodes.Validation, "Formulaire multipart requis."));
             var form = await ctx.Request.ReadFormAsync();
             var file = form.Files.GetFile("file");
@@ -208,7 +218,7 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
             var doc = store.GetDocument(id);
-            if (doc is null) return Results.NotFound();
+            if (doc is null || doc.UserId != v.Value.UserId) return Results.NotFound();
             DocumentVersion? ver = null;
             if (!string.IsNullOrWhiteSpace(versionId))
             {
@@ -252,14 +262,15 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.TaskRead)) return Forbidden();
             var t = store.GetTask(id);
-            return t is null ? Results.NotFound() : Results.Ok(ToDto(t));
+            if (t is null || t.UserId != v.Value.UserId) return Results.NotFound();
+            return Results.Ok(ToDto(t));
         });
         group.MapPut("/tasks/{id}", (string id, HttpContext ctx, TaskUpdateRequest req) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.TaskUpdate)) return Forbidden();
             var existing = store.GetTask(id);
-            if (existing is null) return Results.NotFound();
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var now = DateTimeOffset.UtcNow;
             var t = new TaskItem
             {
@@ -276,6 +287,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.TaskDelete)) return Forbidden();
+            var deleteTask = store.GetTask(id);
+            if (deleteTask is null || deleteTask.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteTask(id);
             return Results.NoContent();
         });
@@ -284,7 +297,7 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.TaskUpdate)) return Forbidden();
             var existing = store.GetTask(id);
-            if (existing is null) return Results.NotFound();
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var now = DateTimeOffset.UtcNow;
             var t = new TaskItem
             {
@@ -326,14 +339,15 @@ public static class RecordEndpoints
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetRead)) return Forbidden();
             var a = store.GetAsset(id);
-            return a is null ? Results.NotFound() : Results.Ok(ToDto(a));
+            if (a is null || a.UserId != v.Value.UserId) return Results.NotFound();
+            return Results.Ok(ToDto(a));
         });
         group.MapPut("/assets/{id}", (string id, HttpContext ctx, AssetUpdateRequest req) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetManage)) return Forbidden();
             var existing = store.GetAsset(id);
-            if (existing is null) return Results.NotFound();
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             var now = DateTimeOffset.UtcNow;
             var a = new Asset
             {
@@ -350,6 +364,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetManage)) return Forbidden();
+            var deleteAsset = store.GetAsset(id);
+            if (deleteAsset is null || deleteAsset.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteAsset(id);
             return Results.NoContent();
         });
@@ -357,6 +373,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetManage)) return Forbidden();
+            var assetForMaintenance = store.GetAsset(id);
+            if (assetForMaintenance is null || assetForMaintenance.UserId != v.Value.UserId) return Results.NotFound();
             var m = new MaintenanceRecord
             {
                 Id = Ids.NewString(), AssetId = id, PerformedAtUtc = req.PerformedAtUtc,
@@ -370,6 +388,8 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetRead)) return Forbidden();
+            var assetForMaintenanceList = store.GetAsset(id);
+            if (assetForMaintenanceList is null || assetForMaintenanceList.UserId != v.Value.UserId) return Results.NotFound();
             var list = store.ListMaintenance(id).ToList();
             return Results.Ok(list);
         });

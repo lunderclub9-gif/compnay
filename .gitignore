@@ -14,7 +14,7 @@ publish/
 *.bundle.exe
 
 # Local runtime data — never commit secrets, keys or the database
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm
