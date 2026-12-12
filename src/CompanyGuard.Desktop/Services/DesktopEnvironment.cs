@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace CompanyGuard.Desktop.Services;
 
 /// <summary>

@@ -71,7 +71,7 @@ public sealed class DataEncryptionKeyStoreTests
         Assert.Throws<KeyUnprotectException>(() => store.Load());
     }
 
-    [Fact(Skip = "Windows only: DPAPI machine scope is not available on the verification host.")]
+    [WindowsOnlyFact("Windows only: DPAPI machine scope is not available on this host.")]
     public void DpapiProtectsAndOpensOnTheSameMachine()
     {
         var protector = new DpapiKeyProtector();
