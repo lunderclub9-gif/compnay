@@ -55,30 +55,30 @@ public sealed class SetupClient : ISetupService, IDisposable
                ?? throw new InvalidOperationException("Le service a renvoyé une réponse vide.");
     }
 
-    public async Task<RecoveryKitExportResponse> ExportRecoveryKitAsync(string passphrase, string destinationPath, CancellationToken cancellationToken)
+    public async Task<RecoveryKitExportResponse> ExportRecoveryKitAsync(string passphrase, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, SetupRoutes.ExportKit)
         {
-            Content = JsonContent.Create(new RecoveryKitExportRequest(passphrase, destinationPath)),
+            Content = JsonContent.Create(new RecoveryKitExportRequest(passphrase)),
         };
         AddToken(request);
 
         using var response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
         {
-            return new RecoveryKitExportResponse(false, null, "Le jeton de première installation est absent ou expiré. Relancez l'installation.");
+            return new RecoveryKitExportResponse(false, null, null, null, "Le jeton de première installation est absent ou expiré. Relancez l'installation.");
         }
 
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<RecoveryKitExportResponse>(cancellationToken).ConfigureAwait(false)
-               ?? new RecoveryKitExportResponse(false, null, "Réponse vide du service.");
+               ?? new RecoveryKitExportResponse(false, null, null, null, "Réponse vide du service.");
     }
 
-    public async Task<RecoveryKitVerifyResponse> VerifyRecoveryKitAsync(string kitPath, string passphrase, CancellationToken cancellationToken)
+    public async Task<RecoveryKitVerifyResponse> VerifyRecoveryKitAsync(string kitBase64, string passphrase, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, SetupRoutes.VerifyKit)
         {
-            Content = JsonContent.Create(new RecoveryKitVerifyRequest(kitPath, passphrase)),
+            Content = JsonContent.Create(new RecoveryKitVerifyRequest(kitBase64, passphrase)),
         };
         AddToken(request);
 

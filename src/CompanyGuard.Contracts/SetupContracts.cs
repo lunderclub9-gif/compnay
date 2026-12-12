@@ -3,15 +3,33 @@ namespace CompanyGuard.Contracts;
 /// <summary>First-run state. Carries no secret.</summary>
 public sealed record SetupStatusResponse(bool SetupPending, bool RecoveryKitVerified, string Version, int SchemaVersion);
 
-/// <summary>Request to write a recovery kit file. The passphrase is sent once, never stored.</summary>
-public sealed record RecoveryKitExportRequest(string Passphrase, string DestinationPath);
+/// <summary>
+/// Request to build a recovery kit. The passphrase is sent once, never stored, and the service does
+/// not accept a file path here: it must never write to a path chosen by a client.
+/// </summary>
+public sealed record RecoveryKitExportRequest(string Passphrase);
 
-public sealed record RecoveryKitExportResponse(bool Exported, string? Path, string? Error);
+/// <summary>The sealed kit, carried in the response and saved by the desktop itself.</summary>
+public sealed record RecoveryKitExportResponse(
+    bool Exported,
+    string? KitBase64,
+    string? KitId,
+    string? CreatedAtUtc,
+    string? Error);
 
-/// <summary>Request to check a kit file. The answer never contains the data key.</summary>
-public sealed record RecoveryKitVerifyRequest(string KitPath, string Passphrase);
+/// <summary>Request to check a kit the desktop already holds. The answer never contains the data key.</summary>
+public sealed record RecoveryKitVerifyRequest(string KitBase64, string Passphrase);
 
 public sealed record RecoveryKitVerifyResponse(bool Valid, string? KitId, string? CreatedAtUtc, string? Error);
+
+/// <summary>Bounds that keep a hostile request from turning into a memory or CPU cost.</summary>
+public static class RecoveryKitLimits
+{
+    /// <summary>A real kit is under 4 KiB. Anything larger is refused before parsing.</summary>
+    public const int MaxKitBytes = 64 * 1024;
+
+    public const int MaxKitBase64Length = MaxKitBytes * 4 / 3 + 4;
+}
 
 /// <summary>Header that carries the one-time first-run token. Never logged.</summary>
 public static class SetupHeaders

@@ -8,32 +8,37 @@ namespace CompanyGuard.Service.Security;
 /// <summary>One recovery kit file. The data key is inside, sealed with a key derived from the passphrase.</summary>
 public sealed class RecoveryKitDocument
 {
-    [JsonPropertyName("format")] public string Format { get; set; } = RecoveryKitService.FormatName;
-    [JsonPropertyName("version")] public int Version { get; set; } = RecoveryKitService.FormatVersion;
-    [JsonPropertyName("kitId")] public string KitId { get; set; } = string.Empty;
-    [JsonPropertyName("createdAtUtc")] public string CreatedAtUtc { get; set; } = string.Empty;
-    [JsonPropertyName("machineName")] public string MachineName { get; set; } = string.Empty;
-    [JsonPropertyName("keyVersion")] public int KeyVersion { get; set; } = 1;
-    [JsonPropertyName("kdf")] public RecoveryKitKdf Kdf { get; set; } = new();
-    [JsonPropertyName("cipher")] public RecoveryKitCipher Cipher { get; set; } = new();
+    // Every member is required on read: a file that lacks one is not a kit, and must not be
+    // mistaken for one because a property initialiser filled the gap with a default value.
+    [JsonRequired][JsonPropertyName("format")] public string Format { get; set; } = RecoveryKitService.FormatName;
+    [JsonRequired][JsonPropertyName("version")] public int Version { get; set; } = RecoveryKitService.FormatVersion;
+    [JsonRequired][JsonPropertyName("kitId")] public string KitId { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("createdAtUtc")] public string CreatedAtUtc { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("machineName")] public string MachineName { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("keyVersion")] public int KeyVersion { get; set; } = 1;
+    [JsonRequired][JsonPropertyName("kdf")] public RecoveryKitKdf Kdf { get; set; } = new();
+    [JsonRequired][JsonPropertyName("cipher")] public RecoveryKitCipher Cipher { get; set; } = new();
 }
 
 public sealed class RecoveryKitKdf
 {
-    [JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "argon2id";
-    [JsonPropertyName("saltBase64")] public string SaltBase64 { get; set; } = string.Empty;
-    [JsonPropertyName("memoryKib")] public int MemoryKib { get; set; }
-    [JsonPropertyName("iterations")] public int Iterations { get; set; }
-    [JsonPropertyName("parallelism")] public int Parallelism { get; set; }
+    [JsonRequired][JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "argon2id";
+    [JsonRequired][JsonPropertyName("saltBase64")] public string SaltBase64 { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("memoryKib")] public int MemoryKib { get; set; }
+    [JsonRequired][JsonPropertyName("iterations")] public int Iterations { get; set; }
+    [JsonRequired][JsonPropertyName("parallelism")] public int Parallelism { get; set; }
 }
 
 public sealed class RecoveryKitCipher
 {
-    [JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "aes-256-gcm";
-    [JsonPropertyName("nonceBase64")] public string NonceBase64 { get; set; } = string.Empty;
-    [JsonPropertyName("tagBase64")] public string TagBase64 { get; set; } = string.Empty;
-    [JsonPropertyName("ciphertextBase64")] public string CiphertextBase64 { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("algorithm")] public string Algorithm { get; set; } = "aes-256-gcm";
+    [JsonRequired][JsonPropertyName("nonceBase64")] public string NonceBase64 { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("tagBase64")] public string TagBase64 { get; set; } = string.Empty;
+    [JsonRequired][JsonPropertyName("ciphertextBase64")] public string CiphertextBase64 { get; set; } = string.Empty;
 }
+
+/// <summary>A sealed kit, ready to hand to the desktop. The service never writes it to disk.</summary>
+public sealed record RecoveryKitContent(byte[] Bytes, string KitId, DateTimeOffset CreatedAtUtc);
 
 /// <summary>Result of checking a kit file with a passphrase.</summary>
 public sealed record RecoveryKitVerification(
@@ -82,17 +87,18 @@ public sealed class RecoveryKitService
         }
     }
 
-    /// <summary>Writes a new kit file and returns its path. The file is readable by the current account only.</summary>
-    public string Export(string destinationPath, string passphrase)
+    /// <summary>
+    /// Builds the sealed kit in memory. There is deliberately no file-system write here: a Windows
+    /// Service must not become a file-writing service because a desktop client asked for a path.
+    /// The desktop saves the returned bytes through its own file-save dialog.
+    /// </summary>
+    public RecoveryKitContent CreateKit(string passphrase)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ValidatePassphrase(passphrase);
 
         var dataKey = _keyStore.Load();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destinationPath)) ?? ".");
-
             var createdAt = DateTimeOffset.UtcNow;
             var kitId = Guid.CreateVersion7().ToString("D");
             var salt = RandomNumberGenerator.GetBytes(Argon2Settings.SaltBytes);
@@ -127,15 +133,7 @@ public sealed class RecoveryKitService
                 document.Cipher.CiphertextBase64 = Convert.ToBase64String(ciphertext);
 
                 var json = JsonSerializer.SerializeToUtf8Bytes(document, SerializerOptions);
-                var temporary = destinationPath + ".tmp";
-                File.WriteAllBytes(temporary, json);
-                if (!OperatingSystem.IsWindows())
-                {
-                    File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                }
-
-                File.Move(temporary, destinationPath, overwrite: true);
-                return Path.GetFullPath(destinationPath);
+                return new RecoveryKitContent(json, kitId, createdAt);
             }
             finally
             {
@@ -149,11 +147,16 @@ public sealed class RecoveryKitService
     }
 
     /// <summary>Reads the kit back, derives the key and returns the data key when every check passes.</summary>
-    public RecoveryKitVerification Verify(string kitPath, string passphrase)
+    public RecoveryKitVerification Verify(ReadOnlySpan<byte> kitBytes, string passphrase)
     {
-        if (string.IsNullOrWhiteSpace(kitPath) || !File.Exists(kitPath))
+        if (kitBytes.IsEmpty)
         {
-            return RecoveryKitVerification.Failed("Le fichier du kit est introuvable.");
+            return RecoveryKitVerification.Failed("Le fichier du kit est vide.");
+        }
+
+        if (kitBytes.Length > Contracts.RecoveryKitLimits.MaxKitBytes)
+        {
+            return RecoveryKitVerification.Failed("Le fichier du kit est trop volumineux pour être un kit valide.");
         }
 
         if (string.IsNullOrEmpty(passphrase))
@@ -164,7 +167,7 @@ public sealed class RecoveryKitService
         RecoveryKitDocument? document;
         try
         {
-            document = JsonSerializer.Deserialize<RecoveryKitDocument>(File.ReadAllBytes(kitPath), SerializerOptions);
+            document = JsonSerializer.Deserialize<RecoveryKitDocument>(kitBytes, SerializerOptions);
         }
         catch (JsonException)
         {

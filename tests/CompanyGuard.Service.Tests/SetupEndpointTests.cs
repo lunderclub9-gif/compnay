@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
 using CompanyGuard.Contracts;
 using CompanyGuard.Service.Configuration;
 using CompanyGuard.Service.Hosting;
@@ -31,7 +32,7 @@ public sealed class SetupEndpointTests
 
         using var anonymous = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.ExportKit))
         {
-            Content = JsonContent.Create(new RecoveryKitExportRequest(Passphrase, directory.Combine("kit.json"))),
+            Content = JsonContent.Create(new RecoveryKitExportRequest(Passphrase)),
         };
         using var refused = await fixture.Client.SendAsync(anonymous, CancellationToken.None);
 
@@ -40,24 +41,24 @@ public sealed class SetupEndpointTests
     }
 
     [Fact]
-    public async Task TheKitIsExportedAndVerifiedAndTheSetupCloses()
+    public async Task TheKitIsBuiltAndVerifiedAndTheSetupCloses()
     {
         using var directory = new TempDirectory();
         await using var fixture = await ServiceFixture.StartAsync(directory);
-        var kitPath = directory.Combine("kit-cg.json");
         var token = fixture.TokenStore.Read().Token;
 
         var export = await fixture.PostAsync<RecoveryKitExportResponse>(
             SetupRoutes.ExportKit,
-            new RecoveryKitExportRequest(Passphrase, kitPath),
+            new RecoveryKitExportRequest(Passphrase),
             token);
 
         Assert.True(export.Exported, export.Error);
-        Assert.True(File.Exists(kitPath));
+        Assert.NotNull(export.KitBase64);
+        Assert.NotEmpty(export.KitId!);
 
         var verify = await fixture.PostAsync<RecoveryKitVerifyResponse>(
             SetupRoutes.VerifyKit,
-            new RecoveryKitVerifyRequest(kitPath, Passphrase),
+            new RecoveryKitVerifyRequest(export.KitBase64!, Passphrase),
             token);
 
         Assert.True(verify.Valid, verify.Error);
@@ -70,7 +71,7 @@ public sealed class SetupEndpointTests
 
         using var replayRequest = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.ExportKit))
         {
-            Content = JsonContent.Create(new RecoveryKitExportRequest(Passphrase, kitPath)),
+            Content = JsonContent.Create(new RecoveryKitExportRequest(Passphrase)),
         };
         replayRequest.Headers.Add(SetupHeaders.FirstRunToken, token);
         using var replay = await fixture.Client.SendAsync(replayRequest, CancellationToken.None);
@@ -83,13 +84,16 @@ public sealed class SetupEndpointTests
     {
         using var directory = new TempDirectory();
         await using var fixture = await ServiceFixture.StartAsync(directory);
-        var kitPath = directory.Combine("kit-cg.json");
         var token = fixture.TokenStore.Read().Token;
 
-        await fixture.PostAsync<RecoveryKitExportResponse>(SetupRoutes.ExportKit, new RecoveryKitExportRequest(Passphrase, kitPath), token);
+        var export = await fixture.PostAsync<RecoveryKitExportResponse>(
+            SetupRoutes.ExportKit,
+            new RecoveryKitExportRequest(Passphrase),
+            token);
+
         var verify = await fixture.PostAsync<RecoveryKitVerifyResponse>(
             SetupRoutes.VerifyKit,
-            new RecoveryKitVerifyRequest(kitPath, "Chêne-Vert-84-Tilleul-Bleu"),
+            new RecoveryKitVerifyRequest(export.KitBase64!, "Chêne-Vert-84-Tilleul-Bleu"),
             token);
 
         Assert.False(verify.Valid);
@@ -101,14 +105,16 @@ public sealed class SetupEndpointTests
     {
         using var directory = new TempDirectory();
         await using var fixture = await ServiceFixture.StartAsync(directory);
-        var kitPath = directory.Combine("kit-cg.json");
         var token = fixture.TokenStore.Read().Token;
 
-        await fixture.PostAsync<RecoveryKitExportResponse>(SetupRoutes.ExportKit, new RecoveryKitExportRequest(Passphrase, kitPath), token);
+        var export = await fixture.PostAsync<RecoveryKitExportResponse>(
+            SetupRoutes.ExportKit,
+            new RecoveryKitExportRequest(Passphrase),
+            token);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.VerifyKit))
         {
-            Content = JsonContent.Create(new RecoveryKitVerifyRequest(kitPath, Passphrase)),
+            Content = JsonContent.Create(new RecoveryKitVerifyRequest(export.KitBase64!, Passphrase)),
         };
         request.Headers.Add(SetupHeaders.FirstRunToken, token);
         var body = await (await fixture.Client.SendAsync(request, CancellationToken.None)).Content.ReadAsStringAsync(CancellationToken.None);
@@ -127,7 +133,72 @@ public sealed class SetupEndpointTests
     }
 
     [Fact]
-    public async Task AMissingDestinationFolderIsRejected()
+    public async Task TheServiceWritesNoFileWhenTheClientSendsAPath()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        // A legacy-style client still sends destinationPath. Unknown JSON members are ignored, and
+        // the service must not write anything at that path.
+        var requestedPath = directory.Combine("chemin-du-client", "kit.json");
+        using var request = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.ExportKit))
+        {
+            Content = JsonContent.Create(new
+            {
+                passphrase = Passphrase,
+                destinationPath = requestedPath,
+                kitPath = requestedPath,
+                path = requestedPath,
+            }),
+        };
+        request.Headers.Add(SetupHeaders.FirstRunToken, token);
+        using var response = await fixture.Client.SendAsync(request, CancellationToken.None);
+        response.EnsureSuccessStatusCode();
+
+        var export = await response.Content.ReadFromJsonAsync<RecoveryKitExportResponse>(CancellationToken.None);
+        Assert.NotNull(export);
+        Assert.True(export!.Exported, export.Error);
+        Assert.False(File.Exists(requestedPath), "The service must never write to a client-supplied path.");
+        Assert.False(Directory.Exists(Path.GetDirectoryName(requestedPath)));
+    }
+
+    [Fact]
+    public async Task AnInvalidKitContentIsRefusedAndTheSetupStaysOpen()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        var verify = await fixture.PostAsync<RecoveryKitVerifyResponse>(
+            SetupRoutes.VerifyKit,
+            new RecoveryKitVerifyRequest("pas-du-base64!", Passphrase),
+            token);
+
+        Assert.False(verify.Valid);
+        Assert.NotNull(verify.Error);
+        Assert.Null(fixture.TokenStore.Read().ConsumedAtUtc);
+    }
+
+    [Fact]
+    public async Task AnOversizedKitIsRefusedWithoutParsing()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        var oversized = Convert.ToBase64String(new byte[RecoveryKitLimits.MaxKitBytes + 16]);
+        var verify = await fixture.PostAsync<RecoveryKitVerifyResponse>(
+            SetupRoutes.VerifyKit,
+            new RecoveryKitVerifyRequest(oversized, Passphrase),
+            token);
+
+        Assert.False(verify.Valid);
+        Assert.Contains("volumineux", verify.Error!);
+    }
+
+    [Fact]
+    public async Task ATooShortPassphraseIsReportedWithoutCreatingAKit()
     {
         using var directory = new TempDirectory();
         await using var fixture = await ServiceFixture.StartAsync(directory);
@@ -135,11 +206,12 @@ public sealed class SetupEndpointTests
 
         var export = await fixture.PostAsync<RecoveryKitExportResponse>(
             SetupRoutes.ExportKit,
-            new RecoveryKitExportRequest(Passphrase, directory.Combine("dossier-inexistant", "kit.json")),
+            new RecoveryKitExportRequest("court"),
             token);
 
         Assert.False(export.Exported);
-        Assert.Contains("n'existe pas", export.Error!);
+        Assert.Null(export.KitBase64);
+        Assert.Contains("12", export.Error!);
     }
 
     [Fact]
@@ -161,8 +233,6 @@ public sealed class SetupEndpointTests
         private readonly ServiceRuntime _runtime;
 
         private ServiceFixture(ServiceRuntime runtime) => _runtime = runtime;
-
-        public TempDirectory Directory { get; private init; } = null!;
 
         public GuardPaths Paths { get; private init; } = null!;
 
@@ -190,7 +260,6 @@ public sealed class SetupEndpointTests
 
             return new ServiceFixture(runtime)
             {
-                Directory = directory,
                 Paths = paths,
                 Protector = protector,
                 TokenStore = new FirstRunTokenStore(paths),

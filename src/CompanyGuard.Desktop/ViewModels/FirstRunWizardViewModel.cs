@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using CompanyGuard.Contracts;
 using CompanyGuard.Desktop.Services;
 using CompanyGuard.Domain;
 
@@ -209,17 +210,45 @@ public sealed partial class FirstRunWizardViewModel : ObservableObject
         }
 
         IsBusy = true;
+        KitVerified = false;
         StatusMessage = "Export du kit en cours…";
         try
         {
-            var result = await _setup.ExportRecoveryKitAsync(Passphrase, KitPath, CancellationToken.None).ConfigureAwait(true);
-            if (!result.Exported)
+            var result = await _setup.ExportRecoveryKitAsync(Passphrase, CancellationToken.None).ConfigureAwait(true);
+            if (!result.Exported || string.IsNullOrEmpty(result.KitBase64))
             {
                 StatusMessage = result.Error ?? "Le kit n'a pas pu être exporté.";
                 return;
             }
 
-            KitPath = result.Path ?? KitPath;
+            // The service never writes the kit. The desktop asks the user where to save it.
+            var kitBytes = Convert.FromBase64String(result.KitBase64);
+            try
+            {
+                var dialog = new Microsoft.Win32.SaveFileDialog
+                {
+                    Title = "Enregistrer le kit de récupération",
+                    FileName = Path.GetFileName(KitPath),
+                    DefaultExt = ".cgkit.json",
+                    Filter = "Kit de récupération (*.cgkit.json)|*.cgkit.json|Tous les fichiers (*.*)|*.*",
+                    AddExtension = true,
+                    OverwritePrompt = true,
+                };
+
+                if (dialog.ShowDialog() != true)
+                {
+                    StatusMessage = "Export annulé : aucun fichier n'a été enregistré.";
+                    return;
+                }
+
+                File.WriteAllBytes(dialog.FileName, kitBytes);
+                KitPath = dialog.FileName;
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(kitBytes);
+            }
+
             StatusMessage = "Kit exporté. Vérifiez-le maintenant.";
         }
         catch (HttpRequestException exception)
@@ -250,11 +279,38 @@ public sealed partial class FirstRunWizardViewModel : ObservableObject
             return;
         }
 
+        if (!File.Exists(KitPath))
+        {
+            KitVerified = false;
+            StatusMessage = "Le fichier du kit est introuvable à cet emplacement.";
+            return;
+        }
+
+        var length = new FileInfo(KitPath).Length;
+        if (length == 0 || length > RecoveryKitLimits.MaxKitBytes)
+        {
+            KitVerified = false;
+            StatusMessage = "Ce fichier n'a pas la taille d'un kit de récupération.";
+            return;
+        }
+
         IsBusy = true;
         StatusMessage = "Vérification du kit en cours…";
         try
         {
-            var result = await _setup.VerifyRecoveryKitAsync(KitPath, Passphrase, CancellationToken.None).ConfigureAwait(true);
+            var kitBytes = File.ReadAllBytes(KitPath);
+            RecoveryKitVerifyResponse result;
+            try
+            {
+                result = await _setup
+                    .VerifyRecoveryKitAsync(Convert.ToBase64String(kitBytes), Passphrase, CancellationToken.None)
+                    .ConfigureAwait(true);
+            }
+            finally
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(kitBytes);
+            }
+
             if (!result.Valid)
             {
                 KitVerified = false;

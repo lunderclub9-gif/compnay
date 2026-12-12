@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using CompanyGuard.Contracts;
 using CompanyGuard.Service.Hosting;
 using CompanyGuard.Service.Security;
@@ -8,9 +9,13 @@ using Microsoft.AspNetCore.Routing;
 namespace CompanyGuard.Service.Setup;
 
 /// <summary>
-/// First-run setup endpoints. They exist only while the one-time token is valid. They export and
+/// First-run setup endpoints. They exist only while the one-time token is valid. They build and
 /// verify the recovery kit and never return the data key, so the desktop can confirm the kit
 /// without learning the encryption key.
+///
+/// Security review note: the service never accepts a destination path. The kit travels back in the
+/// response body (over the pinned HTTPS channel) and the desktop saves it locally. A Windows
+/// Service must not be an arbitrary file writer on behalf of a client.
 /// </summary>
 public static class SetupEndpoints
 {
@@ -28,7 +33,7 @@ public static class SetupEndpoints
                 SchemaVersion: state.SchemaVersion));
         });
 
-        group.MapPost("/recovery-kit", async (HttpContext context, RecoveryKitExportRequest request) =>
+        group.MapPost("/recovery-kit", (HttpContext context, RecoveryKitExportRequest request) =>
         {
             if (!tokens.IsValid(context.Request.Headers[SetupHeaders.FirstRunToken]))
             {
@@ -37,26 +42,22 @@ public static class SetupEndpoints
 
             if (string.IsNullOrWhiteSpace(request.Passphrase) || request.Passphrase.Length < RecoveryKitService.MinimumPassphraseLength)
             {
-                return Results.Ok(new RecoveryKitExportResponse(false, null, $"La phrase de passe doit contenir au moins {RecoveryKitService.MinimumPassphraseLength} caractères."));
-            }
-
-            if (!TryResolveDestination(request.DestinationPath, out var destination, out var pathError))
-            {
-                return Results.Ok(new RecoveryKitExportResponse(false, null, pathError));
+                return Results.Ok(new RecoveryKitExportResponse(false, null, null, null, $"La phrase de passe doit contenir au moins {RecoveryKitService.MinimumPassphraseLength} caractères."));
             }
 
             try
             {
-                var written = kits.Export(destination, request.Passphrase);
-                return Results.Ok(new RecoveryKitExportResponse(true, written, null));
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                return Results.Ok(new RecoveryKitExportResponse(false, null, "Le kit n'a pas pu être écrit à cet emplacement."));
+                var kit = kits.CreateKit(request.Passphrase);
+                return Results.Ok(new RecoveryKitExportResponse(
+                    Exported: true,
+                    KitBase64: Convert.ToBase64String(kit.Bytes),
+                    KitId: kit.KitId,
+                    CreatedAtUtc: kit.CreatedAtUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                    Error: null));
             }
             catch (ArgumentException exception)
             {
-                return Results.Ok(new RecoveryKitExportResponse(false, null, exception.Message));
+                return Results.Ok(new RecoveryKitExportResponse(false, null, null, null, exception.Message));
             }
         });
 
@@ -67,99 +68,69 @@ public static class SetupEndpoints
                 return Results.Json(new ApiError(ErrorCodes.Forbidden, "Le jeton de première installation est absent ou expiré."), statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (!TryResolveExistingFile(request.KitPath, out var kitPath, out var pathError))
+            if (!TryDecodeKit(request.KitBase64, out var kitBytes, out var decodeError))
             {
-                return Results.Ok(new RecoveryKitVerifyResponse(false, null, null, pathError));
+                return Results.Ok(new RecoveryKitVerifyResponse(false, null, null, decodeError));
             }
 
-            var verification = kits.Verify(kitPath, request.Passphrase);
-            if (verification.DataKey is { } key)
+            try
             {
-                // The desktop only needs the boolean. The key never leaves the service.
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
-            }
+                var verification = kits.Verify(kitBytes, request.Passphrase);
+                if (verification.DataKey is { } key)
+                {
+                    // The desktop only needs the boolean. The key never leaves the service.
+                    CryptographicOperations.ZeroMemory(key);
+                }
 
-            if (verification.IsValid)
+                if (verification.IsValid)
+                {
+                    tokens.Consume();
+                }
+
+                return Results.Ok(new RecoveryKitVerifyResponse(
+                    Valid: verification.IsValid,
+                    KitId: verification.IsValid ? verification.KitId : null,
+                    CreatedAtUtc: verification.CreatedAtUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                    Error: verification.FailureReason));
+            }
+            finally
             {
-                tokens.Consume();
+                CryptographicOperations.ZeroMemory(kitBytes);
             }
-
-            return Results.Ok(new RecoveryKitVerifyResponse(
-                Valid: verification.IsValid,
-                KitId: verification.IsValid ? verification.KitId : null,
-                CreatedAtUtc: verification.CreatedAtUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-                Error: verification.FailureReason));
         });
     }
 
-    private static bool TryResolveDestination(string? requested, out string destination, out string error)
+    private static bool TryDecodeKit(string? base64, out byte[] bytes, out string error)
     {
-        destination = string.Empty;
+        bytes = [];
         error = string.Empty;
 
-        if (string.IsNullOrWhiteSpace(requested))
+        if (string.IsNullOrWhiteSpace(base64))
         {
-            error = "Indiquez l'emplacement du fichier du kit.";
+            error = "Aucun contenu de kit n'a été fourni.";
             return false;
         }
 
-        string full;
-        try
+        if (base64.Length > RecoveryKitLimits.MaxKitBase64Length)
         {
-            full = Path.GetFullPath(requested);
-        }
-        catch (ArgumentException)
-        {
-            error = "Le chemin du kit n'est pas valide.";
+            error = "Le contenu du kit est trop volumineux pour être un kit valide.";
             return false;
         }
 
-        var directory = Path.GetDirectoryName(full);
-        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        var buffer = new byte[base64.Length];
+        if (!Convert.TryFromBase64String(base64, buffer, out var written))
         {
-            error = "Le dossier de destination n'existe pas.";
+            error = "Le contenu du kit n'est pas encodé correctement.";
             return false;
         }
 
-        if (Directory.Exists(full))
+        if (written == 0 || written > RecoveryKitLimits.MaxKitBytes)
         {
-            error = "Le chemin du kit désigne un dossier.";
+            error = "Le contenu du kit est vide ou trop volumineux.";
             return false;
         }
 
-        destination = full;
-        return true;
-    }
-
-    private static bool TryResolveExistingFile(string? requested, out string path, out string error)
-    {
-        path = string.Empty;
-        error = string.Empty;
-
-        if (string.IsNullOrWhiteSpace(requested))
-        {
-            error = "Indiquez le fichier du kit à vérifier.";
-            return false;
-        }
-
-        string full;
-        try
-        {
-            full = Path.GetFullPath(requested);
-        }
-        catch (ArgumentException)
-        {
-            error = "Le chemin du kit n'est pas valide.";
-            return false;
-        }
-
-        if (!File.Exists(full))
-        {
-            error = "Le fichier du kit est introuvable.";
-            return false;
-        }
-
-        path = full;
+        bytes = buffer[..written];
         return true;
     }
 }
