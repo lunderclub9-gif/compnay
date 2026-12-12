@@ -35,7 +35,9 @@ public static class StagedSwap
 
         try
         {
-            var files = Directory.GetFiles(staged, "*", SearchOption.AllDirectories);
+            var files = Directory.GetFiles(staged, "*", SearchOption.AllDirectories)
+                .OrderBy(file => Path.GetRelativePath(staged, file), StringComparer.Ordinal)
+                .ToArray();
             foreach (var file in files)
             {
                 var relative = Path.GetRelativePath(staged, file);
