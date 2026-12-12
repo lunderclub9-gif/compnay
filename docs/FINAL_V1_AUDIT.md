@@ -2,7 +2,7 @@
 
 Date: 12 December 2026  
 Branch: `feature/company-guard-v1-complete`  
-Verified commit: `28f82d0` plus local hardening changes
+Verified commit: `3de77c57501165f69d60a7797a4f2db92cc9440e` plus local completion changes
 
 ## 1. Git topology
 

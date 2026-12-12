@@ -27,9 +27,11 @@ public partial class App : Application
             wizardViewModel.CloseRequested += (_, _) =>
             {
                 wizard.Close();
-                var main = new MainWindow { DataContext = new MainViewModel(api) };
-                MainWindow = main;
-                main.Show();
+                ShowLogin(api, main =>
+                {
+                    MainWindow = main;
+                    main.Show();
+                });
             };
 
             MainWindow = wizard;
@@ -46,5 +48,17 @@ public partial class App : Application
                 MessageBoxImage.Error);
             Shutdown(1);
         }
+    }
+
+    private static void ShowLogin(CompanyGuardApiClient api, Action<MainWindow> onSuccess)
+    {
+        var vm = new LoginViewModel(api);
+        var view = new LoginView { DataContext = vm };
+        vm.LoginSucceeded += (_, _) =>
+        {
+            view.Close();
+            onSuccess(new MainWindow { DataContext = new MainViewModel(api) });
+        };
+        view.Show();
     }
 }

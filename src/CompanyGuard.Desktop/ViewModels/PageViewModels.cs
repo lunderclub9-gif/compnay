@@ -594,6 +594,36 @@ public partial class DocumentsViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
+    [RelayCommand]
+    private async Task OpenAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var extension = string.IsNullOrWhiteSpace(SelectedDocument.MimeType) ? string.Empty : MimeToExtension(SelectedDocument.MimeType);
+            var tempPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"companyguard-{SelectedDocument.Id}{extension}");
+            await using (var outStream = System.IO.File.Create(tempPath))
+            {
+                if (!await _api.DownloadDocumentBlobToFileAsync(SelectedDocument.Id, outStream)) { StatusMessage = "Téléchargement refusé par le service."; return; }
+            }
+            var psi = new System.Diagnostics.ProcessStartInfo(tempPath) { UseShellExecute = true };
+            System.Diagnostics.Process.Start(psi);
+            StatusMessage = "Document ouvert.";
+        }
+        catch (Exception ex) { StatusMessage = $"Ouverture impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    private static string MimeToExtension(string mime) => mime.ToLowerInvariant() switch
+    {
+        "application/pdf" => ".pdf",
+        "text/plain" => ".txt",
+        "image/png" => ".png",
+        "image/jpeg" => ".jpg",
+        _ => string.Empty,
+    };
+
     public DocumentsViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 

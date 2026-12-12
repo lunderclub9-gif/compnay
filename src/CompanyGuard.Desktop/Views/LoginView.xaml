@@ -1,0 +1,26 @@
+<Window x:Class="CompanyGuard.Desktop.Views.LoginView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="COMPANY GUARD — Connexion"
+        Width="420" Height="300"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="Connexion" FontSize="20" FontWeight="Bold" Margin="0,0,0,16"/>
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="Identifiant" Margin="0,0,0,4"/>
+            <TextBox Text="{Binding UserName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,12"/>
+            <TextBlock Text="Mot de passe" Margin="0,0,0,4"/>
+            <PasswordBox x:Name="PasswordBox" PasswordChanged="OnPasswordChanged" Margin="0,0,0,12"/>
+            <TextBlock Text="{Binding StatusMessage}" Foreground="Red" TextWrapping="Wrap"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Se connecter" Command="{Binding LoginCommand}" Padding="12,6"/>
+        </StackPanel>
+    </Grid>
+</Window>

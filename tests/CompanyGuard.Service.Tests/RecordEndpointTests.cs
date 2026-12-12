@@ -144,6 +144,47 @@ public sealed class RecordEndpointTests
         Assert.Contains(docs!, d => d.Id == doc.Id);
     }
 
+    [Fact]
+    public async Task RestoreDocumentRejectsNonTrashedAndUnauthenticated()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.Prefix + "/admin"))
+        { Content = JsonContent.Create(new AdminAccountCreateRequest("admin", "Administrateur", Password)) })
+        {
+            req.Headers.Add(SetupHeaders.FirstRunToken, token);
+            using var resp = await fixture.Client.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+        }
+
+        using var loginResp = await fixture.Client.PostAsJsonAsync(fixture.Url(ApiRoutes.Auth.Login), new LoginRequest("admin", Password));
+        loginResp.EnsureSuccessStatusCode();
+        var login = await loginResp.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+
+        // Create a document (not trashed).
+        using var docReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Create))
+        { Content = JsonContent.Create(new DocumentCreateRequest("Doc actif", "desc", "text/plain", null)) };
+        docReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
+        using var docResp = await fixture.Client.SendAsync(docReq);
+        docResp.EnsureSuccessStatusCode();
+        var doc = await docResp.Content.ReadFromJsonAsync<DocumentDto>();
+        Assert.NotNull(doc);
+
+        // Restore on a non-trashed document must fail (404).
+        using var restoreReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Restore(doc!.Id)));
+        restoreReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var restoreResp = await fixture.Client.SendAsync(restoreReq);
+        Assert.Equal(HttpStatusCode.NotFound, restoreResp.StatusCode);
+
+        // Restore without authentication must fail (401).
+        using var unauthReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Restore(doc.Id)));
+        using var unauthResp = await fixture.Client.SendAsync(unauthReq);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthResp.StatusCode);
+    }
+
     private sealed class ServiceFixture : IAsyncDisposable
     {
         private readonly ServiceRuntime _runtime;
