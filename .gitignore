@@ -1,0 +1,30 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Installer output
+*.msi
+*.wixpdb
+*.bundle.exe
+
+# Local runtime data — never commit secrets, keys or the database
+data/
+*.db
+*.db-wal
+*.db-shm
+*.pfx
+*.key
+*.cer
+*.dek
+*.cgkit.json
+logs/
+
+# Test output
+TestResults/
+coverage*.xml

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>CompanyGuard.Desktop</RootNamespace>
+    <AssemblyName>CompanyGuard.Desktop</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CompanyGuard.Contracts/CompanyGuard.Contracts.csproj" />
+    <ProjectReference Include="../CompanyGuard.Domain/CompanyGuard.Domain.csproj" />
+  </ItemGroup>
+</Project>

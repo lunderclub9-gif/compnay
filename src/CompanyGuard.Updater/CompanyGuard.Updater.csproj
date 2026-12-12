@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>CompanyGuard.Updater</RootNamespace>
+    <AssemblyName>CompanyGuard.Updater</AssemblyName>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../CompanyGuard.Data/CompanyGuard.Data.csproj" />
+  </ItemGroup>
+</Project>

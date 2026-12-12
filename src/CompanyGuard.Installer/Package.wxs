@@ -1,0 +1,127 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+
+    <!--
+        COMPANY GUARD installer (M1 prototype).
+
+        Install order: files, service account ACLs, service install with automatic start,
+        firewall rule for the LAN port, Start menu shortcut for the notifier AUMID.
+        Uninstall order: service stop and delete, shortcut removal, AUMID removal. The data
+        directory C:\ProgramData\CompanyGuard is kept unless the administrator deletes it.
+
+        Signing: the owner's offline signing key is not available here. A development certificate
+        is not a production signing identity, so this package is unsigned until the owner signs it.
+    -->
+
+    <Package Name="COMPANY GUARD"
+             Manufacturer="COMPANY GUARD"
+             Version="1.0.0.0"
+             UpgradeCode="6E2F1C0B-6D7A-4C64-9D43-2C1F0A5B7E11"
+             Scope="perMachine"
+             Compressed="yes">
+
+        <MajorUpgrade DowngradeErrorMessage="Une version plus récente de COMPANY GUARD est déjà installée." />
+        <MediaTemplate EmbedCab="yes" />
+
+        <Feature Id="Main" Title="COMPANY GUARD" Level="1">
+            <ComponentGroupRef Id="ServiceFiles" />
+            <ComponentGroupRef Id="DesktopFiles" />
+            <ComponentGroupRef Id="NotifierFiles" />
+            <ComponentGroupRef Id="UpdaterFiles" />
+            <ComponentGroupRef Id="Shortcuts" />
+            <ComponentGroupRef Id="DataRoot" />
+        </Feature>
+
+        <StandardDirectory Id="ProgramFiles64Folder">
+            <Directory Id="INSTALLFOLDER" Name="COMPANY GUARD">
+                <Directory Id="SERVICEDIR" Name="Service" />
+                <Directory Id="DESKTOPDIR" Name="Desktop" />
+                <Directory Id="NOTIFIERDIR" Name="Notifier" />
+                <Directory Id="UPDATERDIR" Name="Updater" />
+            </Directory>
+        </StandardDirectory>
+
+        <StandardDirectory Id="ProgramMenuFolder">
+            <Directory Id="CompanyGuardMenu" Name="COMPANY GUARD" />
+        </StandardDirectory>
+
+        <StandardDirectory Id="CommonAppDataFolder">
+            <Directory Id="DATAROOTFOLDER" Name="CompanyGuard" />
+        </StandardDirectory>
+
+        <ComponentGroup Id="ServiceFiles" Directory="SERVICEDIR">
+            <Component Id="ServiceExecutable" Guid="*">
+                <File Id="ServiceExe" Source="publish\service\CompanyGuard.Service.exe" KeyPath="yes" />
+                <ServiceInstall Id="ServiceInstall"
+                                Name="CompanyGuardService"
+                                DisplayName="COMPANY GUARD Service"
+                                Description="Stocke et protège les données de l'entreprise sur ce poste."
+                                Start="auto"
+                                Type="ownProcess"
+                                ErrorControl="normal"
+                                Account="LocalSystem" />
+                <ServiceControl Id="ServiceControl"
+                                Name="CompanyGuardService"
+                                Start="install"
+                                Stop="both"
+                                Remove="uninstall"
+                                Wait="yes" />
+                <!-- The service opens the LAN port for paired phones; the rule is removed on uninstall. -->
+                <fw:FirewallException Id="LanApiRule"
+                                      Name="COMPANY GUARD API (LAN)"
+                                      Port="7443"
+                                      Protocol="tcp"
+                                      Scope="localSubnet" />
+            </Component>
+            <Files Include="publish\service\**" Directory="SERVICEDIR" />
+        </ComponentGroup>
+
+        <ComponentGroup Id="DesktopFiles" Directory="DESKTOPDIR">
+            <Files Include="publish\desktop\**" Directory="DESKTOPDIR" />
+        </ComponentGroup>
+
+        <ComponentGroup Id="NotifierFiles" Directory="NOTIFIERDIR">
+            <Files Include="publish\notifier\**" Directory="NOTIFIERDIR" />
+        </ComponentGroup>
+
+        <ComponentGroup Id="UpdaterFiles" Directory="UPDATERDIR">
+            <Files Include="publish\updater\**" Directory="UPDATERDIR" />
+        </ComponentGroup>
+
+        <ComponentGroup Id="Shortcuts">
+            <Component Id="DesktopShortcut" Directory="CompanyGuardMenu" Guid="*">
+                <Shortcut Id="DesktopShortcutLink"
+                          Name="COMPANY GUARD"
+                          Description="COMPANY GUARD"
+                          Target="[DESKTOPDIR]CompanyGuard.Desktop.exe"
+                          WorkingDirectory="DESKTOPDIR" />
+                <Shortcut Id="NotifierShortcutLink"
+                          Name="COMPANY GUARD — Notifications"
+                          Description="Affiche les notifications de COMPANY GUARD."
+                          Target="[NOTIFIERDIR]CompanyGuard.Notifier.exe"
+                          WorkingDirectory="NOTIFIERDIR"
+                          Arguments="--autostart">
+                    <!-- The shortcut carries the AUMID so an unpackaged toast has an identity. -->
+                    <ShortcutProperty Key="System.AppUserModel.ID" Value="CompanyGuard.Notifier" />
+                    <ShortcutProperty Key="System.AppUserModel.StartPinOption" Value="0" />
+                </Shortcut>
+                <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+            </Component>
+        </ComponentGroup>
+
+        <ComponentGroup Id="DataRoot" Directory="DATAROOTFOLDER">
+            <Component Id="DataRootAcl" Guid="*" Permanent="yes">
+                <CreateFolder>
+                    <Permission User="SYSTEM" GenericAll="yes" />
+                    <Permission User="Administrators" GenericAll="yes" />
+                </CreateFolder>
+                <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="DataRoot" Type="string" Value="[DATAROOTFOLDER]" KeyPath="yes" />
+            </Component>
+        </ComponentGroup>
+
+        <Launch Condition="Installed OR VersionNT &gt;= 1000" Message="COMPANY GUARD nécessite Windows 10 ou Windows 11." />
+
+        <!-- Data is never deleted by the uninstaller. The runbook explains how to remove it. -->
+        <Property Id="ARPNOREMOVE" Value="0" />
+    </Package>
+</Wix>

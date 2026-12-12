@@ -1,0 +1,95 @@
+using System.Globalization;
+using System.Net;
+using CompanyGuard.Service.Configuration;
+using CompanyGuard.Service.Hosting;
+using CompanyGuard.Service.Security;
+
+// COMPANY GUARD Windows service entry point.
+// Startup is fail-closed: every step is attempted in order, and any failure stops the process
+// with a non-zero exit code instead of serving a half-working API.
+
+const string EnvironmentVariable = "COMPANYGUARD_ENVIRONMENT";
+
+using var singleInstance = new Mutex(initiallyOwned: true, @"Global\CompanyGuard.Service", out var createdNew);
+if (!createdNew)
+{
+    await Console.Error.WriteLineAsync("COMPANY GUARD: une instance du service est déjà en cours d'exécution.");
+    return 2;
+}
+
+var paths = GuardPaths.FromEnvironment();
+var isDevelopment = string.Equals(
+    Environment.GetEnvironmentVariable(EnvironmentVariable),
+    "Development",
+    StringComparison.OrdinalIgnoreCase);
+
+try
+{
+    paths.EnsureCreated();
+}
+catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+{
+    await Console.Error.WriteLineAsync($"COMPANY GUARD: le dossier de données est inaccessible. {exception.Message}");
+    return 3;
+}
+
+IKeyProtector protector;
+if (OperatingSystem.IsWindows() && !isDevelopment)
+{
+    protector = new DpapiKeyProtector();
+}
+else if (isDevelopment && !FileKeyProtector.IsRefusedInProduction())
+{
+    protector = FileKeyProtector.Create(paths.SecretDirectory);
+}
+else
+{
+    // A development-only protector must never guard real company data.
+    await Console.Error.WriteLineAsync(
+        "COMPANY GUARD: aucun protecteur de clé de production n'est disponible sur cet hôte. " +
+        "Définissez COMPANYGUARD_ENVIRONMENT=Development et COMPANYGUARD_ALLOW_FILE_KEY_PROTECTOR=1 pour un poste de développement.");
+    return 4;
+}
+
+if (OperatingSystem.IsWindows())
+{
+    var hardened = AclHardener.Harden(paths, AclHardener.CurrentAccountName());
+    if (!hardened)
+    {
+        await Console.Error.WriteLineAsync("COMPANY GUARD: les permissions des dossiers de données n'ont pas pu être appliquées.");
+        return 5;
+    }
+}
+
+var loopbackPort = int.TryParse(
+    Environment.GetEnvironmentVariable("COMPANYGUARD_LOOPBACK_PORT"),
+    NumberStyles.Integer,
+    CultureInfo.InvariantCulture,
+    out var configuredPort) ? configuredPort : 7443;
+
+var options = new ServiceHostOptions
+{
+    Paths = paths,
+    Protector = protector,
+    LoopbackPort = loopbackPort,
+    DnsNames = ["localhost", Environment.MachineName.ToLowerInvariant()],
+    IpAddresses = [IPAddress.Loopback],
+};
+
+try
+{
+    await using var runtime = await ServiceHostFactory.BuildAsync(options);
+    await runtime.Application.RunAsync();
+    return 0;
+}
+catch (ServiceStartupException exception)
+{
+    await Console.Error.WriteLineAsync(
+        $"COMPANY GUARD: démarrage refusé à l'étape « {exception.Step} ». {exception.InnerException?.Message}");
+    return 1;
+}
+catch (Exception exception)
+{
+    await Console.Error.WriteLineAsync($"COMPANY GUARD: erreur fatale. {exception.Message}");
+    return 1;
+}

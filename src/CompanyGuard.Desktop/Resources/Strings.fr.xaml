@@ -1,0 +1,38 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <!-- All user-visible text is French (V1.2 §15). No string is hard-coded in a view. -->
+    <sys:String x:Key="AppName">COMPANY GUARD</sys:String>
+    <sys:String x:Key="WizardTitle">Première installation</sys:String>
+    <sys:String x:Key="WizardSubtitle">Quelques étapes pour protéger les données de l'entreprise.</sys:String>
+
+    <sys:String x:Key="Step1Title">Bienvenue</sys:String>
+    <sys:String x:Key="Step1Body">COMPANY GUARD garde les rappels, les contrats, les documents et les échéances de l'entreprise sur ce poste. Les données restent sur ce serveur. Aucun service en ligne n'est utilisé.</sys:String>
+    <sys:String x:Key="Step1ServiceOk">Le service local répond.</sys:String>
+    <sys:String x:Key="Step1ServiceDown">Le service local ne répond pas. Vérifiez que le service COMPANY GUARD est démarré, puis réessayez.</sys:String>
+    <sys:String x:Key="Retry">Réessayer</sys:String>
+
+    <sys:String x:Key="Step2Title">Kit de récupération</sys:String>
+    <sys:String x:Key="Step2Body">Le kit de récupération contient la clé qui ouvre les données. Sans lui, une panne du disque rend les données définitivement illisibles. Enregistrez-le sur un support séparé, puis vérifiez-le.</sys:String>
+    <sys:String x:Key="PassphraseLabel">Phrase de passe du kit (12 caractères minimum)</sys:String>
+    <sys:String x:Key="PassphraseConfirmLabel">Confirmez la phrase de passe</sys:String>
+    <sys:String x:Key="KitPathLabel">Emplacement du fichier du kit</sys:String>
+    <sys:String x:Key="ExportKit">Exporter le kit</sys:String>
+    <sys:String x:Key="VerifyKit">Vérifier le kit</sys:String>
+    <sys:String x:Key="PassphraseMismatch">Les deux phrases de passe ne sont pas identiques.</sys:String>
+    <sys:String x:Key="D2Pending">Décision D2 en attente : le propriétaire n'a pas encore décidé si cette étape peut être ignorée. L'option « ignorer » reste donc indisponible.</sys:String>
+
+    <sys:String x:Key="Step3Title">Vérification finale</sys:String>
+    <sys:String x:Key="Step3Body">Le service est démarré, la base de données est à jour et le kit de récupération est vérifié.</sys:String>
+    <sys:String x:Key="CertificateLabel">Empreinte du certificat local</sys:String>
+    <sys:String x:Key="BitlockerOn">BitLocker est actif sur ce poste.</sys:String>
+    <sys:String x:Key="BitlockerOff">BitLocker n'est pas actif. Si le poste est volé, les données sont exposées. Activez BitLocker avant de saisir des documents confidentiels.</sys:String>
+    <sys:String x:Key="BitlockerUnknown">L'état de BitLocker n'a pas pu être lu.</sys:String>
+    <sys:String x:Key="AccountM2">La création du compte administrateur et la connexion seront livrées avec l'étape M2. Cette installation ne crée encore aucun compte.</sys:String>
+
+    <sys:String x:Key="Back">Précédent</sys:String>
+    <sys:String x:Key="Next">Suivant</sys:String>
+    <sys:String x:Key="Finish">Terminer</sys:String>
+    <sys:String x:Key="Busy">Traitement en cours…</sys:String>
+</ResourceDictionary>
