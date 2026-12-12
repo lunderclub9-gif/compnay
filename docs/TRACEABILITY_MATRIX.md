@@ -147,3 +147,7 @@ Filled once per measurement campaign. A run without this record is not evidence.
 - A row moves from `NOT RUN` to `PASSED` only with machine, build, dataset version, date and observer recorded.
 - A row may move to `FAILED` without evidence, because a failure needs no proof of success.
 - Removing a row requires an owner decision and a new specification revision.
+
+## M4/M5 Update (2026-12-12)
+- M4 backend implemented and tested (RecordEndpointTests PASS).
+- M5 backend sync/backup implemented; Android blocked (no SDK).
