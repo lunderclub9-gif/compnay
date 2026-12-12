@@ -100,10 +100,26 @@
                             Padding="12"
                             Margin="0,16,0,0">
                         <TextBlock x:Name="DecisionNoticeText"
-                                   Text="{DynamicResource D2Pending}"
+                                   Text="{Binding DecisionNotice}"
                                    Style="{DynamicResource SubtleText}"
-                                   Foreground="{DynamicResource StateWarning}" />
+                                   Foreground="{DynamicResource StateWarning}"
+                                   TextWrapping="Wrap" />
                     </Border>
+
+                    <TextBlock x:Name="StepBlockedText"
+                               Text="{Binding StepBlockedReason}"
+                               Foreground="{DynamicResource StateWarning}"
+                               Style="{DynamicResource BodyText}"
+                               TextWrapping="Wrap"
+                               Margin="0,10,0,0" />
+
+                    <!-- The skip button exists only after the owner refused the mandatory kit (D2). -->
+                    <Button Content="{DynamicResource SkipKit}"
+                            Command="{Binding SkipRecoveryKitCommand}"
+                            Style="{DynamicResource SecondaryButton}"
+                            HorizontalAlignment="Left"
+                            Margin="0,10,0,0"
+                            Visibility="{Binding SkipVisibility}" />
                 </StackPanel>
 
                 <!-- Step 3: final checks -->

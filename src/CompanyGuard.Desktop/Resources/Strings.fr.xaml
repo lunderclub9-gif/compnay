@@ -21,7 +21,7 @@
     <sys:String x:Key="ExportKit">Exporter le kit</sys:String>
     <sys:String x:Key="VerifyKit">Vérifier le kit</sys:String>
     <sys:String x:Key="PassphraseMismatch">Les deux phrases de passe ne sont pas identiques.</sys:String>
-    <sys:String x:Key="D2Pending">Décision D2 en attente : le propriétaire n'a pas encore décidé si cette étape peut être ignorée. L'option « ignorer » reste donc indisponible.</sys:String>
+    <sys:String x:Key="SkipKit">Ignorer le kit</sys:String>
 
     <sys:String x:Key="Step3Title">Vérification finale</sys:String>
     <sys:String x:Key="Step3Body">Le service est démarré, la base de données est à jour et le kit de récupération est vérifié.</sys:String>

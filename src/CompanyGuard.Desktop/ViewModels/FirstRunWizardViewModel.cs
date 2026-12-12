@@ -52,7 +52,13 @@ public sealed partial class FirstRunWizardViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanGoNext))]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    [NotifyPropertyChangedFor(nameof(StepBlockedReason))]
     private bool _kitVerified;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanFinish))]
+    private bool _kitSkipped;
 
     [ObservableProperty] private string _passphrase = string.Empty;
 
@@ -87,18 +93,49 @@ public sealed partial class FirstRunWizardViewModel : ObservableObject
     public bool CanGoNext => !IsBusy && Step switch
     {
         1 => ServiceReachable,
-        2 => KitVerified,
+        2 => RecoveryKitStepCanContinue,
         _ => false,
     };
 
-    public bool CanFinish => !IsBusy && Step == 3 && KitVerified;
+    public bool CanFinish => !IsBusy && Step == 3 && (KitVerified || KitSkipped);
 
-    /// <summary>D2 is not decided, so the wizard shows the pending state and offers no skip.</summary>
-    public bool SkipIsAvailable => RecoveryKitPolicy.State != RecoveryKitStepState.PendingOwnerDecision;
+    /// <summary>
+    /// The step policy comes from <see cref="RecoveryKitPolicy"/> only. While D2 is pending the
+    /// step does not continue, and it does not continue because the decision is missing, not
+    /// because verification was made mandatory by the wizard.
+    /// </summary>
+    public bool RecoveryKitStepCanContinue => RecoveryKitPolicy.Gate switch
+    {
+        RecoveryKitGate.VerifyBeforeContinuing => KitVerified,
+        RecoveryKitGate.SkippableWithWarning => true,
+        _ => false,
+    };
 
-    public static string DecisionNotice => RecoveryKitPolicy.Decision == OwnerDecisionStatus.Pending
-        ? "Décision D2 en attente du propriétaire : l'étape du kit ne peut pas encore être ignorée."
-        : string.Empty;
+    /// <summary>There is a skip button only after the owner refused the mandatory kit.</summary>
+    public bool SkipIsAvailable => RecoveryKitPolicy.AllowsSkip;
+
+    public Visibility SkipVisibility => SkipIsAvailable ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Explains the step policy in French. It never claims that D2 is decided.</summary>
+    public string DecisionNotice => RecoveryKitPolicy.Gate switch
+    {
+        RecoveryKitGate.VerifyBeforeContinuing =>
+            "Décision D2 prise par le propriétaire : le kit de récupération est obligatoire. Vérifiez le kit pour continuer.",
+        RecoveryKitGate.SkippableWithWarning =>
+            "Décision D2 prise par le propriétaire : le kit de récupération n'est pas obligatoire. Si vous ignorez cette étape, les données deviendront illisibles après une panne du disque.",
+        _ =>
+            "Décision D2 en attente du propriétaire : personne n'a encore décidé si le kit de récupération est obligatoire. L'étape ne peut pas continuer et aucune option « ignorer » n'est proposée. Exportez et vérifiez le kit, puis attendez la décision.",
+    };
+
+    /// <summary>Shown when the step cannot continue, with the real reason.</summary>
+    public string StepBlockedReason => RecoveryKitPolicy.Gate switch
+    {
+        RecoveryKitGate.VerifyBeforeContinuing when !KitVerified =>
+            "Vérifiez le kit de récupération pour continuer.",
+        RecoveryKitGate.PendingOwnerDecision =>
+            "Étape bloquée : la décision D2 n'est pas encore tranchée par le propriétaire.",
+        _ => string.Empty,
+    };
 
     public async Task InitializeAsync()
     {
@@ -243,6 +280,23 @@ public sealed partial class FirstRunWizardViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Only reachable when <see cref="SkipIsAvailable"/> is true, that is, only after the owner
+    /// refused the mandatory kit. There is no skip path while D2 is pending.
+    /// </summary>
+    [RelayCommand]
+    private void SkipRecoveryKit()
+    {
+        if (!SkipIsAvailable || IsBusy)
+        {
+            return;
+        }
+
+        KitSkipped = true;
+        StatusMessage =
+            "Kit ignoré. L'avertissement reste affiché : sans kit, une panne du disque rend les données illisibles.";
     }
 
     [RelayCommand]
