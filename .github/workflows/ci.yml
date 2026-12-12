@@ -25,13 +25,13 @@ jobs:
         run: dotnet build CompanyGuard.slnx -c Release --no-restore
       - name: Tests
         run: dotnet test CompanyGuard.slnx -c Release --no-build --results-directory TestResults --logger "trx;LogFileName=tests.trx" --logger "console;verbosity=normal"
-      - name: Report test failures as annotations
-        if: failure()
+      - name: Report test totals and failures
+        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
           $files = @(Get-ChildItem -Path "$env:GITHUB_WORKSPACE" -Recurse -Filter *.trx -ErrorAction SilentlyContinue)
-          Write-Host "TRX files: $($files.Count)"
+          $summary = @()
           foreach ($file in $files) {
             try {
               $doc = New-Object System.Xml.XmlDocument
@@ -42,6 +42,10 @@ jobs:
             }
             $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
             $ns.AddNamespace('t', 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010')
+            $counters = $doc.SelectSingleNode('//t:ResultSummary/t:Counters', $ns)
+            if ($counters) {
+              $summary += "$($file.BaseName): total=$($counters.GetAttribute('total')) passed=$($counters.GetAttribute('passed')) failed=$($counters.GetAttribute('failed')) skipped=$($counters.GetAttribute('notExecuted'))"
+            }
             foreach ($node in $doc.SelectNodes('//t:UnitTestResult', $ns)) {
               $outcome = $node.GetAttribute('outcome')
               if ($outcome -eq 'Passed' -or $outcome -eq 'NotExecuted') { continue }
@@ -58,6 +62,9 @@ jobs:
               Write-Host "::error title=$name::$name => $text"
             }
           }
+          $line = $summary -join ' | '
+          if (-not $line) { $line = 'no TRX file found' }
+          Write-Host "::notice title=Test totals::$line"
 
   linux:
     name: Linux — service, data and contracts

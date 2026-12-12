@@ -1,149 +1,132 @@
-# COMPANY GUARD — M1 implementation status
+# COMPANY GUARD — M1 status
 
-| Item | Value |
-| --- | --- |
-| Branch | `feature/company-guard-m1` |
-| Base | `feature/company-guard-v1` at `4772b07` (PR #1 unchanged, not merged) |
-| Specification | COMPANY GUARD — Final Master Specification V1.2 |
-| Date | 12 December 2026 |
-| Verification host | Linux x64, .NET SDK 10.0.405 |
-| Owner decisions | D1 to D7 remain **PENDING** |
+Branch: `feature/company-guard-m1` · Pull request: #2 (open, **not merged**) · Base: `feature/company-guard-v1`
 
-This file reports what was built and what was **not** verified. A build or a test that did not run
-is written as NOT RUN. No performance target is reported as passed.
+This report states what was built, what was executed, and what was not executed. A check is only
+marked PASS when it ran on a machine and its result was read. Everything else is `NOT RUN`,
+`BLOCKED`, or an explicit risk.
 
-## 1. What is implemented
+## 1. What M1 contains
 
-### Solution structure
+| Area | Content |
+|---|---|
+| Solution | .NET 10, `CompanyGuard.slnx` (Windows: service, desktop WPF, notifier, updater) and `CompanyGuard.CrossPlatform.slnx` (service, data, contracts, tests) |
+| Domain | Entities, 29 permission codes, 4 roles, owner-decision register (D1–D7 all PENDING), `RecoveryKitPolicy` gate |
+| Data | `0001_core` migration, forward-only, one transaction, `PRAGMA user_version`, WAL, foreign keys, `VACUUM INTO` backup before upgrade, checksum guard, newer-schema refusal, append-only audit triggers |
+| Service | ASP.NET Core host, fail-closed start-up order, JSON health endpoint on pinned loopback HTTPS, daily file logging, exit codes 1–5 |
+| Security | DEK store (DPAPI machine scope in production), Argon2id, private ECDSA CA, recovery kit in AES-256-GCM with authenticated metadata, HKDF per-generation blob keys, durable nonce ledger |
+| Setup API | One-time first-run token, in-memory kit build, verification by content, token consumed only after a successful verification |
+| IPC | Per-user notification pipe with an explicit DACL and a connected-identity check |
+| Desktop | French first-run wizard, pinned HTTPS client, real BitLocker read, D2 pending state visible |
+| Notifier | Windows App SDK `AppNotificationManager` registration, activation handling, blocking pipe loop with acknowledgement |
+| Updater | Manifest hash validation, path-traversal refusal, staged swap with rollback |
+| Installer | WiX 5 source, `NT SERVICE\CompanyGuardService` virtual account, explicit ACLs, data preserved on uninstall |
 
-| Project | Target | State |
-| --- | --- | --- |
-| `CompanyGuard.Domain` | `net10.0` | Entities, permission catalog, four roles, owner-decision register, D2 policy isolation |
-| `CompanyGuard.Contracts` | `net10.0` | Health, error, notification and setup DTOs; pipe framing and codec |
-| `CompanyGuard.Data` | `net10.0` | `Microsoft.Data.Sqlite`, forward-only migration runner, `0001_core`, catalog seeder |
-| `CompanyGuard.Service` | `net10.0-windows` | ASP.NET Core host, fail-closed startup, DEK, private CA, recovery kit, named-pipe server, setup API |
-| `CompanyGuard.Desktop` | `net10.0-windows` + WPF | French first-run wizard, design tokens, pinned HTTPS client, BitLocker check |
-| `CompanyGuard.Notifier` | `net10.0-windows10.0.19041.0` | Toast spike: pipe client, AUMID, toast XML |
-| `CompanyGuard.Updater` | `net10.0` | Manifest hash validation, staged swap with rollback |
-| `CompanyGuard.Installer` | WiX 5 | Service install, firewall rule, shortcuts, data preservation |
+## 2. Security corrections made in this milestone
 
-Build entry points: `CompanyGuard.slnx` (everything, needs Windows) and
-`CompanyGuard.CrossPlatform.slnx` (service, data, contracts, updater and their tests).
+1. **Nonce design replaced.** The reviewed plan (32-bit random prefix + 64-bit counter under one
+   key) is rejected and not implemented. `BlobKeyDerivation` derives a key per blob generation
+   with HKDF-SHA-256 from the DEK, a random 16-byte salt, the generation id and the key version.
+   `BlobNonceLedger` reserves counter blocks on disk before use, refuses reuse of a generation id
+   with a different salt, refuses a damaged ledger, and fails closed at exhaustion. Every chunk
+   authenticates generation, key version, salt and counter as AES-GCM associated data. ADR-005 and
+   the plan now describe this construction.
+2. **No arbitrary server-side file write.** The setup API used to accept a destination path and
+   wrote the kit there. It now builds the kit in memory, returns the bytes over the pinned channel,
+   and lets the desktop save it through a Windows file-save dialog.
+3. **Least privilege for the service.** The installer no longer uses `LocalSystem`. The service runs
+   as `NT SERVICE\CompanyGuardService`, with no password, no interactive logon and no network logon
+   right, and with ACLs limited to program files (read) and the data root (write).
+4. **Notification pipe hardened.** Explicit DACL: service account full control, the intended
+   interactive user read and write, administrators inspection rights, and Deny rules for Network and
+   Anonymous. The connected account is verified after the connection; a client that will not let
+   the service read its account is refused. Windows refuses to start the pipe without a configured
+   user SID instead of running unprotected.
+5. **Windows TLS key store fixed.** The server certificate was loaded with an ephemeral key, which
+   SChannel cannot use: every HTTPS handshake was aborted. Windows now imports the key into the
+   machine key store; other hosts keep the ephemeral key.
+6. **Kit parsing hardened.** Size limit before parsing, required JSON members so a foreign file
+   cannot be read as a kit through property defaults, and buffer zeroing after use.
 
-### Database
+## 3. D2 — owner decision
 
-- `0001_core` creates `schema_migrations`, `role`, `permission`, `role_permission`, `app_user`,
-  `recovery_code`, `app_setting`, `audit_event`, `auth_event`, `backup_record`.
-- `STRICT` tables, foreign keys declared, indexes on the columns the service reads.
-- `audit_event` has triggers that refuse `UPDATE` and `DELETE`, so the log is append-only.
-- Runner: one transaction per migration, `PRAGMA user_version`, WAL, `foreign_keys`,
-  `busy_timeout`, `VACUUM INTO` backup before the first upgrade, checksum check of applied
-  migrations, refusal to open a schema newer than the build.
+D2 is still PENDING. `RecoveryKitPolicy` answers with a three-state gate: pending,
+verify-before-continuing, skippable-with-warning. Only an explicit owner approval produces the
+first, only an explicit refusal produces the second. While pending, the wizard does not continue
+past the kit step and offers no skip; it says in French that the decision is missing. No default
+is assumed anywhere.
 
-### Security foundation
+## 4. Tests — executed
 
-- DEK: 32 random bytes, stored only in protected form, atomic write, never overwritten.
-- Protectors: DPAPI machine scope for production, a file protector that is refused unless
-  `COMPANYGUARD_ALLOW_FILE_KEY_PROTECTOR=1` and `COMPANYGUARD_ENVIRONMENT=Development`.
-- Recovery kit: Argon2id (32 MiB, t=3, p=2) wrapping the DEK in AES-256-GCM, authenticated
-  metadata, export verified by reading the file back. The service never returns the DEK.
-- Private CA: ECDSA P-256 root, 10 years; leaf for `localhost`, the machine name and loopback IP,
-  397 days, re-issued on name change or 30 days before expiry. Both stored DPAPI-protected.
-  The public root is exported to `config/local-ca.cer` for desktop pinning.
-- Fail-closed startup: directories, database, data key, CA, then the HTTP listener. Any failure
-  exits with a non-zero code and no port is bound.
-- Logging: daily file under `logs/`, 10 MB rotation, 7 files kept, framework categories at Warning.
+Linux x64 (verification host, .NET SDK 10.0.405), `dotnet test` per project, Release:
 
-### Setup API (M1)
+| Project | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Contracts | 5 | 0 | 0 |
+| Data | 8 | 0 | 0 |
+| Domain | 7 | 0 | 0 |
+| Service | 62 | 0 | 6 |
+| Updater | 5 | 0 | 0 |
+| **Total** | **87** | **0** | **6** |
 
-`GET /api/v1/setup/status`, `POST /api/v1/setup/recovery-kit`,
-`POST /api/v1/setup/recovery-kit/verify`. All except `status` require the one-time
-`X-First-Run-Token` read from `config/first-run.token.json`. The token is invalidated after a
-successful verification, and a replay receives 403.
+The six skips are Windows-only checks: DPAPI machine scope, and five named-pipe security checks
+(DACL contents, authorised client, refused identity, unidentified client, SID read-back). They are
+skipped by a Windows-only attribute, so they can never be counted as passed on Linux. They execute
+on the Windows CI job.
 
-### Corrected nonce design (ADR-005)
+Covered on Linux: migrations, backup-before-upgrade, rollback, newer-schema refusal, foreign keys,
+append-only audit, Kestrel HTTPS with pinning, health, restart reuses certificate and key, recovery
+kit round trip, wrong passphrase, tampered ciphertext, tampered metadata, invalid JSON, empty and
+oversized content, no data key in any response, no write for a client-supplied path, token replay,
+CA chain and re-issue, Argon2id, blob key separation, 200 000 unique nonces, counter persistence
+across a restart, refused rewind, generation reuse, damaged ledger, exhaustion, AAD mismatch, pipe
+framing and acknowledgement.
 
-The reviewed plan carried a 32-bit random prefix plus a 64-bit counter under one long-lived key.
-That does not guarantee uniqueness across blobs, so it is **not implemented**.
-`BlobKeyDerivation` derives a fresh 32-byte key per blob generation with HKDF-SHA-256 from the
-DEK, a random 16-byte salt, the blob id and the key version. `GcmNonceAllocator` then uses a
-96-bit monotonic counter that starts at zero for that key and fails closed instead of wrapping.
-A test allocates one million nonces without a repeat. Blob storage itself belongs to M4.
+## 5. Tests — NOT RUN
 
-## 2. Test results (run on the verification host)
+| Check | Why | Exact procedure |
+|---|---|---|
+| Desktop and notifier build in a Windows CI job | Added; result recorded in section 6 | Runs on `windows-latest` in `.github/workflows/ci.yml` |
+| First-run wizard on screen | Needs a Windows desktop session | Run `CompanyGuard.Desktop.exe` on a clean Windows 11 VM, complete all three steps, read every message in French |
+| Notification delivery and activation | Needs an interactive session and the Windows App Runtime | Install Windows App Runtime 2.7, start the notifier, send a `NotificationMessage`, confirm the toast, click it, confirm the event-log entry from `NotificationInvoked` |
+| Installer build, install, upgrade, uninstall | Needs Windows + WiX 5 CLI | `dotnet build src/CompanyGuard.Installer -c Release`, then install, check `sc qc CompanyGuardService` for `NT SERVICE\CompanyGuardService`, upgrade over it, uninstall, confirm `C:\ProgramData\CompanyGuard` is kept |
+| Service under the SCM, reboot survival | Needs a Windows host | `sc start CompanyGuardService`, `sc qc`, reboot, check the service is running and the health endpoint answers on the pinned certificate |
+| DPAPI machine scope in production | Windows only | Covered by the Windows CI test; production run still to do on the target machine |
+| Memory budgets (90 / 180 / 25 MB) and idle CPU (< 0.5 %) | No N100 hardware here | Measure with `Get-Process` / Performance Monitor on the target machine, each process alone and together |
+| T01, T02, T28 | Need the installed system and real hardware | Follow the acceptance procedures; no result is claimed |
+| Production signing | Needs the owner's offline key | Sign `Package.wxs` output with the offline key on the owner's signing host |
 
-Command: `dotnet test <project> --nologo`.
+## 6. CI
 
-| Project | Passed | Failed | Skipped | Total |
-| --- | --- | --- | --- | --- |
-| `CompanyGuard.Contracts.Tests` | 5 | 0 | 0 | 5 |
-| `CompanyGuard.Data.Tests` | 8 | 0 | 0 | 8 |
-| `CompanyGuard.Service.Tests` | 38 | 0 | 1 | 39 |
-| `CompanyGuard.Updater.Tests` | 5 | 0 | 0 | 5 |
-| **Total** | **56** | **0** | **1** | **57** |
+Workflow `.github/workflows/ci.yml`:
 
-Covered behaviour, with real execution:
+- **Windows — full solution**: restore, `dotnet build CompanyGuard.slnx -c Release`, `dotnet test`
+  on the same solution, including the desktop and notifier projects and the Windows-only checks. On
+  failure, the workflow writes the TRX and raises one annotation per failed test with its message
+  and stack.
+- **Linux — service, data and contracts**: restore, build and test `CompanyGuard.CrossPlatform.slnx`.
 
-- Migration: empty database, idempotent re-run, backup before upgrade, rollback of a failing
-  migration, refusal of a newer schema, foreign-key enforcement, append-only audit log.
-- Catalog: 29 permissions, 4 roles, idempotent seeding.
-- Contracts: frame round trip, 100 frames in order, oversized frame, truncated frame, negative length.
-- Service: Kestrel over HTTPS with a real pinned certificate, `GET /api/v1/health` returns 200 and
-  `status: ok`, an unpinned client fails the handshake, restart reuses the certificate and the
-  data key, startup refuses a newer schema, startup fails closed on an unusable data directory.
-- Recovery kit: export and verify round trip, wrong passphrase, tampered ciphertext, foreign file,
-  missing file, short passphrase, kit file contains no clear key.
-- Setup API: token required, export and verify over HTTPS, replay refused, key never in the body,
-  missing destination folder, published root certificate has no private key.
-- CA: valid chain, SAN coverage, stable reload, re-issue on a new name with the same root,
-  foreign certificate does not chain.
-- Argon2id: verify, wrong secret, distinct salts.
-- Nonce and key derivation: 500 distinct keys, new salt gives a new key, one million unique
-  nonces, counter overflow fails closed, real AES-GCM round trip.
-- Named pipe: notification and acknowledgement, failed delivery reported, invalid frame closes one
-  connection only, per-user pipe name.
+Result of the run on the head commit of this report: see section 7.
 
-The one skipped test is `DpapiProtectsAndOpensOnTheSameMachine`: DPAPI is Windows-only.
+## 7. Remaining work before M1 can be reviewed as complete
 
-## 3. NOT RUN — do not treat as passed
+1. Windows CI must be green for both jobs on the head commit.
+2. The Windows-only items of section 5 must be run on a clean Windows 11 VM (4 GB, N100-class SSD).
+3. The notification spike needs the Windows App Runtime 2.7 installed; the notifier is not
+   self-contained, so the runtime is a deployment prerequisite. This must be measured against the
+   25 MB notifier budget, which the Windows App SDK may exceed. That measurement is NOT RUN.
+4. The installer needs the WiX 5 CLI on Windows; the package is currently unsigned and must stay
+   unsigned until the owner signs it with the offline key.
+5. D1–D7 stay PENDING. M2 must not start before the owner approves M1 and settles D4.
 
-| Item | Why | Where it must run |
-| --- | --- | --- |
-| Desktop and notifier **build** | WPF and WinRT projections need Windows | Windows 11 build machine or CI |
-| First-run wizard on screen | Same reason | Windows 11 VM, 4 GB RAM |
-| Toast rendering, AUMID, notifier memory | Needs an interactive Windows session | Windows 11 VM |
-| Installer build and install | Needs Windows and the WiX 5 CLI | Clean Windows 11 VM |
-| DPAPI protector | Windows-only | Windows 11 VM |
-| Service installed and started by the SCM | Needs Windows | Windows 11 VM |
-| Service survives a reboot | Needs Windows | Windows 11 VM |
-| Memory and CPU budgets (90 / 180 / 25 MB, 0.5 % CPU) | No measurement was made | Windows 11, N100-class, 4 GB |
-| T01, T02, T28 acceptance tests | They need the installed product | Windows 11 VM |
-| Upgrade and uninstall keeping data | Needs the installer | Windows 11 VM |
+## 8. Owner decisions
 
-The Linux verification host proves the logic, the migrations and the HTTPS/pipe behaviour. It does
-not prove the Windows packaging, the WPF interface or any performance number.
-
-## 4. Decisions D1 to D7 — still PENDING
-
-| ID | Status | What the code does meanwhile |
-| --- | --- | --- |
-| D1 | PENDING | No pairing endpoint exists in M1 |
-| D2 | PENDING | `RecoveryKitPolicy` returns `PendingOwnerDecision`; the wizard shows a neutral notice and offers no skip, and does not block on a rule the owner has not chosen |
-| D3 | PENDING | No idle watcher |
-| D4 | PENDING | No phone work started |
-| D5 | PENDING | No password reset endpoint |
-| D6 | PENDING | Tokens carry provisional values marked `PENDING D6`; structure and names are fixed |
-| D7 | PENDING | No advanced synchronisation |
-
-## 5. Known gaps and follow-ups
-
-1. The desktop and notifier were written but not compiled on this host. The first Windows build may
-   need small fixes; that build is the next task.
-2. The service still runs as `LocalSystem` in the installer prototype. A dedicated service account
-   is required before release; `AclHardener` already narrows the directories to the running account.
-3. The notifier pipe has no Windows ACL yet. It relies on a per-user pipe name and the connected
-   account check. Applying a pipe security descriptor is a follow-up before M2.
-4. No user can sign in: authentication belongs to M2. The wizard therefore creates no account and
-   says so on screen.
-5. Backup archives, blob storage, the scheduler and the LAN listener are M3 and M4 work.
-6. The installer is unsigned by design. Signing stays with the owner's offline key.
+| Id | Decision | Status |
+|---|---|---|
+| D1 | Administrator may pair another user's phone | PENDING |
+| D2 | Recovery-kit export is mandatory and cannot be skipped | PENDING |
+| D3 | Automatic lock after inactivity | PENDING |
+| D4 | Mobile platform (before M2) | PENDING |
+| D5 | Administrator may reset an employee password | PENDING |
+| D6 | Bleu Gardien becomes the official palette | PENDING (tokens provisional) |
+| D7 | Advanced synchronisation in 1.0 (before M5) | PENDING |
