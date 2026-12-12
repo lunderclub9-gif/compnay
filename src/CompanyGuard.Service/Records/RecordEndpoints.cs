@@ -120,6 +120,13 @@ public static class RecordEndpoints
             store.UpdateDocument(d);
             return Results.Ok(ToDto(d));
         });
+        group.MapPost("/documents/{id}/trash", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
+            store.TrashDocument(id);
+            return Results.NoContent();
+        });
         group.MapDelete("/documents/{id}", (string id, HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
@@ -146,6 +153,14 @@ public static class RecordEndpoints
             var file = form.Files.GetFile("file");
             if (file is null) return Results.BadRequest(new ApiError(ErrorCodes.Validation, "Fichier manquant."));
             if (file.Length > 200L * 1024 * 1024) return Results.BadRequest(new ApiError(ErrorCodes.Validation, "Fichier trop volumineux (max 200 Mo)."));
+            if (!DocumentValidation.AllowedMimeTypes.Contains(file.ContentType ?? string.Empty)) return Results.BadRequest(new ApiError(ErrorCodes.Validation, "Type de fichier non autorisé."));
+            using (var validationStream = file.OpenReadStream())
+            {
+                if (!DocumentValidation.IsAllowed(file.ContentType, validationStream, out _))
+                {
+                    return Results.BadRequest(new ApiError(ErrorCodes.Validation, "Le contenu du fichier ne correspond pas au type déclaré."));
+                }
+            }
 
             var blobId = Guid.NewGuid();
             int keyVersion = 1;
@@ -348,6 +363,21 @@ public static class RecordEndpoints
             if (!v.Value.Perms.Contains(Permissions.AssetRead)) return Forbidden();
             var list = store.ListMaintenance(id).ToList();
             return Results.Ok(list);
+        });
+
+        group.MapGet("/documents/trash", (HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
+            var list = store.ListTrashedDocuments(v.Value.UserId).Select(ToDto).ToList();
+            return Results.Ok(list);
+        });
+        group.MapPost("/documents/purge", (HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
+            store.PurgeTrashedDocuments(TimeSpan.FromDays(30));
+            return Results.NoContent();
         });
 
         // ---------- search ----------

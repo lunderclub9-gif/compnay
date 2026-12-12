@@ -100,6 +100,29 @@ public sealed class RecordStore
         cmd.ExecuteNonQuery();
         return d;
     }
+    public IReadOnlyList<Document> ListTrashedDocuments(string userId)
+    {
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,user_id,title,description,mime_type,tags,current_version_id,created_by_user_id,created_at_utc,updated_at_utc,deleted_at_utc,archived_at_utc,trashed_at_utc,revision,origin_device_id,change_seq FROM document WHERE user_id=$user AND trashed_at_utc IS NOT NULL AND deleted_at_utc IS NULL ORDER BY trashed_at_utc DESC;";
+        cmd.Parameters.AddWithValue("$user", userId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<Document>();
+        while (r.Read()) list.Add(ReadDocument(r));
+        return list;
+    }
+
+    public void PurgeTrashedDocuments(TimeSpan olderThan)
+    {
+        var cutoff = DateTimeOffset.UtcNow - olderThan;
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE document SET deleted_at_utc=$now,updated_at_utc=$now WHERE trashed_at_utc IS NOT NULL AND deleted_at_utc IS NULL AND trashed_at_utc <= $cutoff;";
+        cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$cutoff", cutoff.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
     public void TrashDocument(string id)
     {
         var now = DateTimeOffset.UtcNow;

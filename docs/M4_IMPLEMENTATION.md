@@ -13,9 +13,11 @@ Status: Implemented (backend + tests). UI (WPF) and search indexing remain parti
 - Search endpoint (basic LIKE).
 - Test: RecordEndpointTests (contract/task/document round trip) PASS.
 
+## Partially implemented in integration branch
+- MIME allowlist and magic-byte validation for uploads.
+- Trash list, trash action and 30-day purge endpoint.
+
 ## Not implemented
 - WPF screens for records (desktop UI).
-- Trash auto-purge after 30 days.
 - PDF preview / Office open.
-- MIME allowlist + magic bytes verification (only size limit).
 - Full audit events for record operations.
