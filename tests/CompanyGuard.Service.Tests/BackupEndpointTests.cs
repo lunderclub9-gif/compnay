@@ -92,15 +92,13 @@ public sealed class BackupEndpointTests
         { Content = JsonContent.Create(new BackupRunRequest(null, "local", "daily")) };
         runReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
         using var runResp = await fixture.Client.SendAsync(runReq);
-        var runBody = await runResp.Content.ReadAsStringAsync();
-        Assert.True(runResp.IsSuccessStatusCode, runBody);
+        runResp.EnsureSuccessStatusCode();
 
         using var listReq = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Backup.List));
         listReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
         using var listResp = await fixture.Client.SendAsync(listReq);
-        var listBody = await listResp.Content.ReadAsStringAsync();
-        Assert.True(listResp.IsSuccessStatusCode, listBody);
-        var list = System.Text.Json.JsonSerializer.Deserialize<List<BackupListItem>>(listBody);
+        listResp.EnsureSuccessStatusCode();
+        var list = await listResp.Content.ReadFromJsonAsync<List<BackupListItem>>();
         Assert.NotNull(list);
         Assert.Single(list!);
     }

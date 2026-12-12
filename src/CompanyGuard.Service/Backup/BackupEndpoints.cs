@@ -47,12 +47,14 @@ public static class BackupEndpoints
             try
             {
                 using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
-                using (var dest = new SqliteConnection($"Data Source={tempDb}"))
+                using (var dest = new SqliteConnection($"Data Source={tempDb};Pooling=False"))
                 {
                     source.Open();
                     dest.Open();
                     source.BackupDatabase(dest);
                 }
+                // Release any pooled handle to the snapshot before reading/deleting it.
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
                 // Build plain zip in temp.
                 var tempZip = Path.Combine(Path.GetTempPath(), $"companyguard-{backupId}.zip");
@@ -100,10 +102,10 @@ public static class BackupEndpoints
 
                 return Results.Ok(new BackupRunResponse(backupId, sha, size, encrypted, destination));
             }
-            catch (Exception ex)
+            catch
             {
                 try { if (File.Exists(filePath)) File.Delete(filePath); } catch { }
-                return Results.Text(ex.ToString(), statusCode: 500);
+                return Results.Problem("La sauvegarde a échoué.", statusCode: 500);
             }
             finally
             {
@@ -113,8 +115,6 @@ public static class BackupEndpoints
 
         group.MapGet("/backup/list", (HttpContext ctx) =>
         {
-            try
-            {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.BackupRead)) return Forbid();
 
@@ -136,11 +136,6 @@ public static class BackupEndpoints
                     r.GetString(7)));
             }
             return Results.Ok(list);
-            }
-            catch (Exception ex)
-            {
-                return Results.Text(ex.ToString(), statusCode: 500);
-            }
         });
 
         group.MapPost("/backup/verify", (HttpContext ctx, BackupVerifyRequest req) =>
@@ -236,7 +231,7 @@ public static class BackupEndpoints
                 if (!File.Exists(dbPath))
                     return Results.Json(new ApiError(ErrorCodes.Validation, "Base de données absente de l'archive."), statusCode: 400);
 
-                using (var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly"))
+                using (var conn = new SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False"))
                 {
                     conn.Open();
                     using var cmd = conn.CreateCommand();
