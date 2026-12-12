@@ -59,7 +59,7 @@
 
 - **Status:** Proposed
 - **Context:** V1.2 §5.3 requires “AES-256-GCM, unique nonce” for blobs. §7.5 requires streaming in 64 KB chunks and a 200 MB upload that raises service memory by less than 8 MB. T21 measures this.
-- **Decision:** A blob is a header plus a sequence of independent authenticated chunks of 64 KB. The header carries a format version, a key version, the random per-encryption prefix and the plaintext length. Each chunk stores its ciphertext and its 16-byte authentication tag. The chunk index and the blob id are authenticated as associated data.
+- **Decision:** A blob is a header plus a sequence of independent authenticated chunks of 64 KB. The header carries a format version, a key version, the immutable blob generation identifier, its random 16-byte salt and the plaintext length. Each chunk stores its ciphertext and its 16-byte authentication tag. The chunk index and the blob id are authenticated as associated data.
 - **Alternatives rejected:** Single-shot encryption of the whole file (fails the memory budget at 200 MB); one key per file without a key version (no rotation path); unauthenticated chunk metadata (allows reordering).
 - **Performance impact:** Streaming keeps memory flat. Throughput is bounded by disk, not by the cipher.
 - **Memory:** Well under the 8 MB growth limit; the buffer is 64 KB.
@@ -68,18 +68,27 @@
 - **Maintenance:** The format is versioned from day one, so a future change is a new version, not a silent break.
 - **Deployment:** No dependency.
 
-### ADR-005 — Nonce construction: random prefix plus chunk counter
+### ADR-005 — Nonce lifecycle: one derived key per blob generation, one durable counter
 
-- **Status:** Proposed
+- **Status:** Proposed (corrected; supersedes the earlier random-prefix design)
 - **Context:** V1.2 mandates a unique nonce but does not fix the mechanism. A nonce reused with the same key breaks GCM completely. The dataset is 2 000 documents averaging 400 KB plus a 200 MB maximum file, so a single key will encrypt hundreds of thousands of chunks.
-- **Decision:** 96-bit nonce = 32-bit random prefix, generated per encryption, plus a 64-bit chunk counter. The prefix lives in the blob header. The counter never repeats within one encryption. If the counter would overflow, the write fails closed and requests a new key version. Random-only 96-bit nonces are not used.
-- **Alternatives rejected:** Fully random 96-bit nonce per chunk (birthday collision risk over hundreds of thousands of chunks, and no way to prove uniqueness); deterministic nonce from the content hash (identical content would reuse a nonce with a different key version after rotation).
-- **Performance impact:** None measurable. One random read per file.
-- **Memory:** None.
-- **Security:** Uniqueness is guaranteed structurally, not statistically. Rotation changes the key version, so a prefix is never combined with a new key in the same way.
+- **Decision (the earlier design is rejected and must never be used):** The earlier construction took a 32-bit random prefix plus a 64-bit counter under one long-lived key. A 32-bit prefix over many blobs collides by birthday bound, and a collision reuses both the key and a counter range. It is not implemented.
+
+  The corrected lifecycle has five parts:
+  1. **Generation identifier.** Every blob generation has an immutable identifier (a version-7 GUID minted once). It is stored in the blob header and in the nonce ledger. A generation identifier is never reused: reusing one with a different salt is refused.
+  2. **Per-generation key.** HKDF-SHA-256 derives a 32-byte key from the DEK, a fresh random 16-byte salt, the generation identifier and the key version. A new generation means a new salt, and therefore a new key, so one key never encrypts more than one generation.
+  3. **Nonce.** 96-bit value: four zero bytes and a 64-bit big-endian counter that starts at zero for each derived key. Because the pair (key, nonce) is unique by construction, reuse is impossible, whatever the blob count, file size or restore history.
+  4. **Durable counter.** Before a nonce is handed out, the ledger reserves a block of counters on disk (one small file per generation, replaced atomically). A crash or a power cut can skip counters; it can never repeat one. A restart resumes at the reserved value, and a damaged ledger file refuses the write instead of starting again from zero.
+  5. **Authenticated metadata.** Every chunk authenticates the format, key version, generation identifier, salt and counter as AES-GCM associated data. A chunk moved to another blob, another key version or another counter position fails authentication instead of decrypting.
+
+  Exhaustion and failure rules: reaching 2^64 - 1 counters throws and refuses the write (the write fails closed and asks for a new generation). Backup restoration restores blob files, header salts and ledger files together; a blob restored without its ledger refuses to continue rather than restart at zero. Key rotation increments the key version, which produces a different derived key and a fresh ledger entry. M1 implements and tests the lifecycle; M4 implements the chunked blob writer that uses it.
+- **Alternatives rejected:** The earlier 32-bit prefix plus counter design (collision across blobs); one long-lived key for every blob (any counter collision becomes a catastrophic nonce reuse); fully random 96-bit nonce per chunk (birthday risk over hundreds of thousands of chunks, and no way to prove uniqueness); deterministic nonce from the content hash (identical content would reuse a nonce after rotation); random salt without a durable counter (a restart can replay counters).
+- **Performance impact:** None measurable. One random salt per generation, one small ledger write per 1 024 nonces.
+- **Memory:** One ledger record per generation.
+- **Security:** Uniqueness is structural, not statistical. Key separation holds across generations and key versions.
 - **Licensing:** None.
-- **Maintenance:** Two dedicated tests: distinct-nonce count over a full 200 MB encryption, and a tampered-chunk failure test.
-- **Deployment:** None.
+- **Maintenance:** Tests cover key separation, nonce uniqueness over 200 000 values, counter persistence across a restart, refused rewind, refused generation reuse, damaged-ledger refusal, exhaustion, and associated-data mismatch.
+- **Deployment:** None. The ledger lives under the data directory.
 
 ### ADR-006 — Installer: WiX Burn, pending a packaging spike
 

@@ -47,6 +47,22 @@ public static class BlobKeyDerivation
     public const int SaltBytes = 16;
     public const int KeyBytes = 32;
 
+    /// <summary>
+    /// Authenticated metadata for one chunk: format, key version, blob generation, salt and chunk
+    /// counter. A chunk moved to another blob, another key version or another counter position
+    /// fails authentication instead of decrypting.
+    /// </summary>
+    public static byte[] BuildAssociatedData(Guid blobId, int keyVersion, ReadOnlySpan<byte> salt, ulong counter)
+    {
+        if (salt.Length != SaltBytes)
+        {
+            throw new ArgumentException($"The salt must be {SaltBytes} bytes.", nameof(salt));
+        }
+
+        return Encoding.UTF8.GetBytes(
+            $"companyguard.blob.aad|v{keyVersion}|{blobId:D}|{Convert.ToHexStringLower(salt)}|{counter.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+    }
+
     public static BlobKeyContext Create(ReadOnlySpan<byte> dataEncryptionKey, Guid blobId, int keyVersion, ReadOnlySpan<byte> salt = default)
     {
         if (dataEncryptionKey.Length < 16)
