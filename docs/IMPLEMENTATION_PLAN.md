@@ -211,7 +211,7 @@ V1.2 §18 and §23 fix **eight** fields per milestone. The brief asks for **fift
 | UI screens | Sign-in (Figure 1), lock screen, pairing with 40 px code and countdown (Figure 5), connected devices (Figure 6), notification centre shell (Figure 3). |
 | Tests | Refresh rotation and reuse revocation; five-attempt lockout; pairing expiry and attempt limit; the seven §6.6 notification scenarios as integration tests. |
 | Risks | D4 PENDING blocks the whole milestone — resolve before start. D1 PENDING blocks the override branch. D3 PENDING blocks the automatic lock. Notifier suppressed by policy (High). |
-| Estimated effort | 3 weeks. Four weeks if D4 is refused and phone work returns at release 1.1. |
+| Estimated effort | 3 weeks. If D4 is refused, M2 leaves release 1.0 entirely and this work moves to release 1.1. The plan does not price a partial M2. |
 
 ## 12. M3 — Reminders, recurrence and calendar (3 weeks)
 
@@ -245,7 +245,7 @@ V1.2 §18 and §23 fix **eight** fields per milestone. The brief asks for **fift
 | Deliverables | Document upload, versioning, preview, archive; contract lifecycle; tasks; asset registry; maintenance schedule. |
 | Security requirements | AES-256-GCM chunked encryption, checksum during streaming, upload validation, path traversal prevention. |
 | Performance requirements | 200 MB upload raises service memory by under 8 MB; search under 300 ms over 2 000 documents. |
-| Acceptance tests | T20, T21, T24, T26. |
+| Acceptance tests | T20, T21, T26 (V1.2 §18). T24 is added because §19 assigns it to M4. See §37, finding S1. |
 | Exit criteria | A contract is uploaded, versioned, previewed, printed; the previous version is still readable; an expiry reminder fires exactly once. |
 | Existing code to reuse | M1 storage layout and DEK, M2 audit, M3 reminder offsets for expiry. |
 | New components required | Blob writer and reader per ADR-004 and ADR-005, upload validator (extension allowlist, MIME sniff, magic bytes, 200 MB limit, sanitised name), versioning, native preview host, contract lifecycle, task board, asset registry, maintenance records, hash-chained audit verifier. |
@@ -267,7 +267,7 @@ V1.2 §18 and §23 fix **eight** fields per milestone. The brief asks for **fift
 | Deliverables | Android APK, offline cache, outbox, conflict screen, backup engine, restore report, runbook. |
 | Security requirements | Keystore-protected tokens, database encryption, revocation handling, no plaintext cache. |
 | Performance requirements | Android under 2 % per 24 h; cold start under 2 s; initial sync under 90 s. |
-| Acceptance tests | T09, T15 to T19, T22 to T25, T29, T30. |
+| Acceptance tests | T09, T15 to T19, T22 to T25, T29 (V1.2 §18). T30 is added because §19 assigns it to M5. See §37, finding S1. |
 | Exit criteria | Restore on a different physical PC reproduces all data; a revoked phone cannot read new data; the phone rings with the server off; every acceptance test recorded. |
 | Existing code to reuse | M2 pairing and tokens, M3 occurrences and alarms, M4 metadata and blobs. |
 | New components required | Compose app with four destinations, Room cache, Keystore-wrapped device key, outbox worker, pull and push client, conflict screen, exact-alarm scheduler, boot receiver, backup engine with two destinations, restore report, one-page runbook. |
@@ -398,7 +398,7 @@ Release 1.0 does not merge concurrent edits. It guarantees that no write is lost
 - Sidebar order: Tableau de bord, Échéances, Calendrier, Tâches, Documents, Contrats, Véhicules, Maintenance, then Utilisateurs, Appareils, Paramètres.
 - Top bar holds search, notification bell with unread count, sync indicator and avatar. The bell opens a right-side panel, not a page.
 - Keyboard: Ctrl+K search, Ctrl+N new, Ctrl+L lock, F5 refresh.
-- Lists virtualise. No blur, acrylic, Mica or large shadows. Animations are opacity and transform only, 120–220 ms, disabled under reduced motion.
+- Lists virtualise. No blur, acrylic, Mica or large shadows. Animations are opacity and transform only, 120–220 ms, disabled under reduced motion, with the two exceptions V1.2 §16.11 names (success check 400 ms, skeleton shimmer loop 1.2 s). See §37, finding S2.
 - Every string from a resource file. Arabic resources prepared and disabled.
 
 ## 20. Windows service and notifier plan
@@ -410,6 +410,7 @@ Release 1.0 does not merge concurrent edits. It guarantees that no write is lost
 - Service crash: Windows recovery restarts it; occurrences between crash and restart are delivered once, deduplicated by the unique constraint.
 - Notifier: one per session, single-instance mutex, no window, no tray icon, blocking pipe read, zero idle CPU. Crash recovery by the logon task, or by the desktop application on launch.
 - If no notifier is connected for more than two minutes, the service logs a warning and the queue accumulates without loss.
+- Fallback accepted by V1.2 §6.3: when the desktop application is open it may host the renderer itself. The standalone notifier covers the closed case, which is the required path.
 - At logoff the notifier exits cleanly. Notifications generated while nobody is logged in are delivered as one summary at the next logon.
 - Notification levels: Critique (danger red, distinct sound once, bypasses quiet hours, pinned), Importante (amber, soft chime), Normale (blue, silent by default, batched above five per hour).
 - Quiet hours default 21:00–07:00, bypassed by Critique.
@@ -536,7 +537,7 @@ A test is never marked passed on an assumption. Nine acceptance tests need a sto
 | Milestone | Effort | Gate |
 | --- | --- | --- |
 | M1 Foundation | 2 weeks | T01, T02, T28 |
-| M2 Identity and notifications | 3 weeks (4 if D4 refused) | T03–T12, §6.6 |
+| M2 Identity and notifications | 3 weeks. Removed from release 1.0 if D4 is refused | T03–T12, §6.6 |
 | M3 Reminders and calendar | 3 weeks | T13, T14, T27 |
 | M4 Records | 3 weeks | T20, T21, T24, T26 |
 | M5 Android, backup and restore | 3 weeks | T09, T15–T19, T22–T25, T29, T30 |
@@ -552,3 +553,167 @@ The 14 weeks assume D4 approved and D7 approved. If D4 is refused, the phone wor
 - `main` untouched. One documentation-only pull request open and unmerged.
 - D1–D7 still PENDING.
 - Owner approval of the plan is the gate to start M1.
+
+# Part B — Specification requirement annex
+
+Sections 29 to 36 carry the V1.2 requirements that the milestone tables do not spell out. They are quoted, not reinvented. Section 37 lists the differences found between the specification and this plan, and in the specification itself.
+
+## 29. Roles and permissions (V1.2 §4)
+
+| Role | May | May not |
+| --- | --- | --- |
+| Owner / Administrator | Everything: users, devices, backups, restore, audit, security settings | Bypass encryption; recover data without the recovery kit |
+| Manager | Manage reminders, tasks, contracts, documents, assets; view reports; pair own phone | Manage users, server secrets, global security; restore backups |
+| Staff | View assigned and shared records; complete assigned tasks; snooze own reminders | Create users; delete records; access restricted documents |
+| Read-only | View explicitly permitted records | Create, edit, complete, delete, upload |
+
+- Permissions are enumerated constants in code: `reminder.create`, `document.upload`, `user.manage`, `backup.restore`, `audit.read`, `device.pair.other`.
+- Roles are data, not code. The server checks every call. The interface only hides what the user cannot do.
+
+## 30. Functional rules (V1.2 §10)
+
+**Dashboard (§10.1).** Four counters only: reminders due today, tasks due, contracts expiring within 30 days, maintenance due. Plus a seven-day timeline, recent activity, and a system status panel showing server state, last backup age and device count. Every count derives from stored data and respects the signed-in user's permissions. No decorative charts.
+
+**Reminders (§10.2).**
+
+| Field | Rule |
+| --- | --- |
+| Title | Required, 3–160 characters |
+| Date and time | Local time, stored in UTC, displayed in the device timezone |
+| Recurrence | None, daily, weekly (chosen weekdays), monthly (day of month or nth weekday), yearly |
+| Offsets | At time, 1, 3, 7 or 30 days before, plus one custom offset |
+| Priority | Normale, Importante, Critique |
+| Assignment | One or more users, each with an individual notification schedule |
+| State | Active, postponed, completed, archived, cancelled |
+| Duplicate prevention | Unique occurrence key on entity_id + due_at + offset |
+
+**Tasks (§10.3).** Title, description, assignee, due date, priority, optional checklist. States: to do, in progress, blocked, done, cancelled. Overdue tasks appear on the dashboard and produce an **Importante notification once per day, not repeatedly**. Completion is attributed to the user who performed it and written to the audit trail. Bulk reassignment is available to managers, never to staff.
+
+**Calendar (§10.4).** Month, week and day views, with a filter by entity type and by assignee. Clicking an empty day creates an event directly; clicking an event opens the detail panel without leaving the calendar. Events are 20 px bars with a coloured left edge matching priority; collisions in a day are stacked and counted. Month navigation animates only on arrow navigation, never on load. Keyboard: arrows move the selection, Enter opens, N creates.
+
+**Contracts (§10.5).**
+
+| Field | Rule |
+| --- | --- |
+| Reference | Unique per workspace, required |
+| Counterparty | Free text with an optional contact block |
+| Start and end date | Required; end date drives expiry reminders |
+| Status | Draft, active, expiring, expired, terminated, renewed |
+| Attachments | Any number of documents, each versioned |
+| Reminders | Automatic at 90, 30 and 7 days before expiry, configurable |
+| Renewal | A renewed contract links to its predecessor; the predecessor is archived, never deleted |
+
+**Documents (§10.6).** Encrypted storage with content-addressed blobs; identical content is stored once. Versions are a separate table, so a superseded contract remains retrievable with its checksum. Upload validation: extension allowlist, MIME sniff, magic-byte check, 200 MB default limit, sanitised filename, no user-supplied paths. Preview uses the native Windows PDF API or the Android `PdfRenderer`; Office files open in the system application. No embedded renderer. Archiving hides a document from default lists without deleting it; purging is a separate administrator action with a 30-day trash.
+
+**Vehicles and equipment (§10.7).**
+
+| Field | Rule |
+| --- | --- |
+| Identifier | Registration or internal code, unique |
+| Type | Vehicle, machine, tool, IT equipment |
+| Expiry items | Insurance, technical inspection, licence, warranty |
+| Maintenance | Date-based in release 1.0; usage-based (kilometres, hours) deferred to release 1.1 |
+| History | Every intervention recorded with date, cost note and document link |
+| Reminders | Generated for each expiry item and each scheduled maintenance, with the same offset rules as reminders |
+
+**Search (§10.8).** Covers titles, references, counterparties, tags and document names. It does **not** index document contents in release 1.0, because a full-text index across encrypted blobs would cost memory and CPU for little benefit. Target: under 300 ms over 2 000 documents.
+
+## 31. Backup and disaster recovery (V1.2 §12)
+
+1. Daily automatic backup when the service is idle, using the SQLite online backup API plus a blob write barrier.
+2. Two destinations mandatory: a local folder and a USB drive or network share. A missing second destination for three days raises a red dashboard warning.
+3. Retention: 30 daily and 12 monthly. The newest healthy backup is never deleted.
+4. Every archive carries a manifest with per-file SHA-256 and the schema version.
+5. A monthly automated restore drill runs into a temporary directory and records the outcome. A failed drill blocks the green backup state.
+6. The disaster runbook is one page with screenshots and must have been executed by someone other than the developer.
+
+## 32. Installation and updates (V1.2 §13)
+
+- Packaging: signed EXE installer (WiX Burn or Inno Setup) installing both the service and the desktop application. MSIX is not used, because it cannot manage a service lifecycle reliably (ADR-006).
+- First run: welcome screen, administrator account, recovery kit export and verification, power-plan check, then the dashboard.
+- Signed manifest (Ed25519): version, minimum compatible version, package URL, SHA-256, schema migration flag, French release notes.
+- Updater flow: download to staging, verify signature and hash, stop the service, back up, apply, migrate, start, health check, roll back on failure.
+- Downgrade is refused when the schema is newer than the binaries.
+- Android: APK signature v2/v3, monotonic versionCode, documented sideload screens.
+- The signing key is held offline and passphrase protected. The rotation procedure is written before the first release.
+- Uninstall removes the service, the notifier logon task and the AUMID registration, and leaves the data directory unless it is explicitly deleted.
+
+## 33. Operational and environmental requirements (V1.2 §14.3–14.6)
+
+**Server availability (§14.3).** The server PC must stay powered on during working hours. The first-run wizard inspects the active power plan and warns if sleep is enabled, offering a one-click change. If the PC sleeps or is switched off, phones keep firing their locally scheduled reminders and synchronisation resumes on wake. A UPS is recommended. Without one, WAL and the backup cover a power loss, but the last few seconds of work may be lost. The desktop application may be closed at any time; scheduling lives in the service.
+
+**Sizing (§14.4).** 5 to 15 named users in the first year; up to 5 Android devices per user, 20 in total; up to 10 000 active reminders over three years; up to 2 000 documents at 400 KB average, 200 MB maximum per file; about 2 to 5 GB after one year including backups; database under 500 MB after three years. Above these volumes the product still works, but the performance targets are no longer guaranteed.
+
+**Physical custody (§14.5).** The recovery kit is exported as a file and must also be printed or written down. It is stored outside the server PC, for example in a safe or with the accountant. The update signing key is held offline by the owner, never on a networked machine. Both custody assignments are recorded in the runbook with a name and a location. A monthly reminder asks the owner to confirm the kit still exists in its documented location.
+
+**Data protection, Algeria (§14.6).** The product processes personal data about employees: names, roles, task assignments and activity. Under Law 18-07 it supports the requirement by design.
+
+| Requirement | Implementation |
+| --- | --- |
+| Purpose limitation | Only operational data: identity, assignment, deadlines. No behavioural profiling, no location tracking, no productivity scoring |
+| Data minimisation | No personal data beyond name, username and role |
+| Retention | Audit and activity data purged after a configurable period, default 24 months. Deactivated users retained for traceability, with personal fields minimised |
+| Right of access and rectification | The administrator exports a user's records and corrects them; deletions are logical, then purged after 30 days |
+| Security | Encryption at rest, access control, audit trail, documented revocation |
+| Declaration | The owner is responsible for any declaration to the national authority; the product provides the export needed to support it |
+
+This is a product requirement, not legal advice. The owner confirms obligations with a qualified adviser before deployment.
+
+## 34. French interface and localisation (V1.2 §15)
+
+- Release 1.0 is entirely in French: labels, validation messages, notifications, dates, help text and error states.
+- All strings live in resource files from the first commit. No string is hard-coded in a view.
+- An Arabic (Algeria) resource set is prepared but disabled.
+- Dates use the current culture; numeric fields use tabular figures so columns do not shift.
+- The French business glossary is fixed at M1 — “échéance”, “contrat”, “véhicule”, “maintenance”, “rapport” — so terminology never drifts between screens.
+- A native French speaker with business vocabulary reviews the interface at M2, not at the end. This review is a gate for M2, beside T03–T12.
+
+## 35. Visual identity and interface rules (V1.2 §16)
+
+| Area | Requirement | Status in this plan |
+| --- | --- | --- |
+| Direction (§16.1) | Clarity over density; colour carries meaning; quiet surfaces; motion explains; legible on cheap hardware | Applied |
+| Palette (§16.2) | Bleu Gardien, 14 tokens | **PENDING D6.** Provisional default only |
+| Alternatives (§16.3) | Ardoise & Sauge; Graphite & Cuivre | Recorded, not chosen |
+| Dark mode (§16.4) | Follows the system setting with a manual override; never pure black | Required. Token pairs defined; palette PENDING D6 |
+| Typography (§16.5) | Display 28/36 SemiBold; screen title 20/28; section 15/22; body 13/20; metadata 11/16; caption 10/14; pairing code 40 Bold tabular | Required |
+| Spacing, radius, elevation (§16.6) | Scale 4-8-12-16-24-32-48; page padding 32 desktop, 16 Android; radius 8 inputs, 12 cards, 16 modals, 999 chips; three elevation levels; icons 20 px, 1.75 stroke | Required |
+| Components (§16.7) | Primary button 36 px (44 Android); secondary; destructive only in a dialog; input 44 px; card; status chip 22 px; table row 56 px; toast 4 s; empty state | Required |
+| Windows layout (§16.8) | 236 px sidebar, 72 px top bar, bell opens a right panel, keyboard shortcuts | In §19 |
+| Android layout (§16.9) | Four destinations, 76 px cards, pull-to-refresh, FAB, grey offline bar | In §21 |
+| States (§16.10) | Nine states, each with fixed French copy, including “Serveur injoignable. Vos données restent disponibles.” | Required, strings in resources |
+| Motion (§16.11) | Nine animations, 90–400 ms, plus a 1.2 s shimmer loop; reduced-motion alternative for each | Required. See §37 S2 |
+| Accessibility (§16.12) | Body 4.5:1, large text 3:1; colour never the only signal; visible 2 px focus ring; Esc closes, Enter confirms; text scaling 150 %; 48×48 dp Android targets | Required |
+| Responsive (§16.13) | ≥1400 four columns; 1100–1400 counters 2×2; 900–1100 icon rail; <900 drawer; Android phone one column; tablet two panes | Required |
+
+Figure map: 1 sign-in, 2 dashboard, 3 notification centre, 4 calendar month, 5 pairing, 6 connected devices, 7 Android home, 8 Android pairing.
+
+## 36. Confirmed requirements (V1.2 §22.1)
+
+| Area | Confirmed |
+| --- | --- |
+| Scope | Closed list of §2.3 and explicit exclusion of ERP modules |
+| Architecture | Service owns the database; desktop and phone are clients |
+| Notifications | Service schedules, per-user notifier renders, summary at logon |
+| Synchronisation | Release 1.0 behaviour exactly as §11 |
+| Security | Argon2id, rotating tokens, hashed pairing codes, pinned certificates |
+| Recovery | Kit export and verification mandatory at first run |
+| Performance | 4 GB baseline, 90 MB idle, 0.5 % CPU, 800 ms dashboard, 2 % Android |
+| Delivery | M1 to M5 with exit gates; release 1.1 only after M5 |
+
+Detail carried in this plan: password minimum 10 characters with no forced symbol classes and a top-10 000 blocklist; Argon2id per-user salt, 64 MB, 3 iterations, parallelism 4; optional Windows Hello unlocks a stored session and never replaces the password for a first sign-in or a remote session; five failed attempts per 15 minutes lock the account and the device temporarily; access token 15 minutes in memory; refresh token 30 days, rotating, in DPAPI or Keystore; a reused refresh token revokes the device family and writes an audit event; lock, sign out and revoke are three distinct actions; pairing code `CG-XXXX-XXXX`, Crockford Base32 without I, L, O, U, 40 bits, 5 minutes, single use, five wrong attempts invalidate, 10 generations per hour per user, 20 failed redemptions per hour per IP, salted hash only, code in the request body only; up to 5 phones per user by default, configurable; a device belongs to exactly one account; each device has its own wrapped key; the device list shows name, platform, last seen and status.
+
+## 37. Specification differences found during this check
+
+These are the points where the specification and this plan did not line up, or where the specification disagrees with itself. Each is resolved in the documents, never in code, and never by silent choice.
+
+| # | Source | Difference | Resolution in this plan |
+| --- | --- | --- | --- |
+| S1 | §18 vs §19 | §18 lists M4 tests as T20, T21, T26 and M5 tests as T09, T15–T19, T22–T25, T29. §19 assigns T24 to M4 and T30 to M5. | Keep the §19 assignment. Treat the §18 lists as minimums. No test is dropped; the milestone tables name both. Flagged to the owner for a future specification revision. |
+| S2 | §7.5 vs §16.11 | §7.5 limits animation to 120–220 ms. §16.11 defines a 400 ms success check and a 1.2 s skeleton shimmer loop. | §16.11 governs named animations; §7.5 governs everything else. Both limits are kept, and neither is stretched. |
+| S3 | §6.5 vs §21 | §6.5 says quiet hours are “per device”. §21 defers “per-device quiet-hours profiles” to release 1.1. | Release 1.0 has one global quiet-hours window, default 21:00–07:00, bypassed by Critique. Per-device profiles stay deferred. This is the reading that keeps §21 binding. |
+| S4 | §22.2 D4 | D4 says “Authentication and pairing included in release 1.0 (+2 weeks)”, but no base schedule is stated and §18 fixes M2 at 3 weeks. | The plan uses §18's 3 weeks for M2. The “+2 weeks” is read as relative to a release 1.0 without authentication. No date is promised before D4. |
+| S5 | §9 | “Reset code” (12 words) and “recovery kit” are two different things. | Kept separate in every table: the reset code restores account access only; the kit restores decryption with a backup. |
+| S6 | §19 T08 | T08 can be run only if D1 is approved. | T08 stays in the matrix as `NOT RUN — blocked by D1`. If D1 is refused, T08 is retired by owner decision, not by the agent. |
+
+No requirement is marked approved, and no PENDING item is implemented by this annex.

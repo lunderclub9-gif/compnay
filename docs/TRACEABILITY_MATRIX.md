@@ -17,6 +17,8 @@
 
 ## 2. Acceptance tests (V1.2 §19, 30 tests)
 
+The milestone column follows V1.2 §19. V1.2 §18 gives shorter lists: its M4 list omits T24 and its M5 list omits T30. The plan keeps the §19 assignment and records the difference in `IMPLEMENTATION_PLAN.md` §37, finding S1. No test is dropped.
+
 | # | Test | Pass criterion | Milestone | Requirement | Endpoint or component | Screen | Result | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | T01 | Clean install on Windows 11 with no .NET | Under 10 minutes without a terminal | M1 | §13 | Installer | First-run wizard | NOT RUN | — |
@@ -121,6 +123,8 @@ Filled once per measurement campaign. A run without this record is not evidence.
 
 | Specification section | Covered by | Status |
 | --- | --- | --- |
+| §2 Scope boundaries | Owner review of the scope table in the plan | Planned |
+| §4 Roles and permissions | Permission checks in every integration test; no dedicated acceptance test exists | Planned |
 | §5 Architecture and process rules | T02, T28, notification tests | Planned |
 | §6 Windows notifications | N1–N7, T10–T12 | Planned |
 | §7 Performance | All rows of §4, T21, T27, T28, T29 | Planned |
