@@ -141,6 +141,8 @@ public sealed class NamedPipeNotificationServer : IAsyncDisposable
 
             if (_policy is not null)
             {
+                // A client that will not let the service read its account (impersonation level
+                // None) is refused: an unverified connection is not accepted.
                 var connectedSid = NotificationPipeSecurity.ConnectedUserSid(server);
                 if (!NotificationPipeSecurity.IsAuthorized(connectedSid, _policy.InteractiveUserSid))
                 {

@@ -39,7 +39,7 @@ public sealed class NotificationPipeAccessDecisionTests
         Assert.False(server.IsPolicyEnforced);
 
         server.Start();
-        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         await client.ConnectAsync(5000, CancellationToken.None);
         await PipeFraming.WriteFrameAsync(
             client,
@@ -102,7 +102,7 @@ public sealed class WindowsNotificationPipeSecurityTests
         Assert.True(server.IsPolicyEnforced);
         server.Start();
 
-        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         await client.ConnectAsync(5000, CancellationToken.None);
         await PipeFraming.WriteFrameAsync(
             client,
@@ -132,12 +132,39 @@ public sealed class WindowsNotificationPipeSecurityTests
             policy);
         server.Start();
 
-        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         await client.ConnectAsync(5000, CancellationToken.None);
 
         // The server closes the connection before reading a frame.
         var frame = await PipeFraming.ReadFrameAsync(client, CancellationToken.None);
         Assert.Null(frame);
+        Assert.Equal(1, server.RefusedConnections);
+    }
+
+    [WindowsOnlyFact]
+    public async Task AClientThatRefusesToIdentifyItselfIsRefused()
+    {
+        var pipeName = "companyguard.test." + Guid.NewGuid().ToString("N");
+        await using var server = new NamedPipeNotificationServer(
+            pipeName,
+            _ => Task.FromResult(true),
+            NullLogger.Instance,
+            NotificationPipePolicy.ForCurrentProcess(CurrentUserSid()));
+        server.Start();
+
+        // The four-argument constructor asks for TokenImpersonationLevel.None, so the service
+        // cannot read the account behind the connection. That is refused, not guessed.
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(5000, CancellationToken.None);
+
+        try
+        {
+            Assert.Null(await PipeFraming.ReadFrameAsync(client, CancellationToken.None));
+        }
+        catch (IOException)
+        {
+        }
+
         Assert.Equal(1, server.RefusedConnections);
     }
 
@@ -149,7 +176,7 @@ public sealed class WindowsNotificationPipeSecurityTests
             NotificationPipePolicy.ForCurrentProcess(CurrentUserSid()));
 
         await using var server = NotificationPipeSecurity.CreateServer(pipeName, 1, security);
-        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         var connecting = client.ConnectAsync(5000, CancellationToken.None);
         await server.WaitForConnectionAsync(CancellationToken.None);
         await connecting;
