@@ -133,6 +133,16 @@ public sealed class RecordStore
         cmd.Parameters.AddWithValue("$id", id);
         cmd.ExecuteNonQuery();
     }
+    public void RestoreDocument(string id)
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE document SET trashed_at_utc=NULL,updated_at_utc=$now,revision=revision+1 WHERE id=$id;";
+        cmd.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.ExecuteNonQuery();
+    }
     public void DeleteDocument(string id)
     {
         var now = DateTimeOffset.UtcNow;

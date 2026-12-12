@@ -345,6 +345,38 @@ public sealed class CompanyGuardApiClient : IDisposable
         return resp.IsSuccessStatusCode;
     }
 
+    public async Task<bool> RestoreDocumentAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.Restore(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<DocumentVersionDto?> UploadDocumentVersionAsync(string id, string fileName, string? mimeType, byte[] content, CancellationToken ct = default)
+    {
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(content);
+        if (!string.IsNullOrWhiteSpace(mimeType)) fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mimeType);
+        form.Add(fileContent, "file", fileName);
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.Versions(id)) { Content = form };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<DocumentVersionDto>(ct);
+    }
+
+    public async Task<byte[]?> DownloadDocumentBlobAsync(string id, string? versionId = null, CancellationToken ct = default)
+    {
+        var url = ApiRoutes.Documents.Blob(id);
+        if (!string.IsNullOrWhiteSpace(versionId)) url += "?versionId=" + Uri.EscapeDataString(versionId);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadAsByteArrayAsync(ct);
+    }
+
     public async Task<AssetDto?> CreateAssetAsync(AssetCreateRequest request, CancellationToken ct = default)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Assets.Create) { Content = JsonContent.Create(request) };
@@ -405,6 +437,26 @@ public sealed class CompanyGuardApiClient : IDisposable
         var resp = await _http.SendAsync(req, ct);
         if (!resp.IsSuccessStatusCode) return null;
         return await resp.Content.ReadFromJsonAsync<BackupPruneResponse>(ct);
+    }
+
+    public async Task<IReadOnlyList<DeviceSummary>> ListDevicesAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Devices.List);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return Array.Empty<DeviceSummary>();
+        return await resp.Content.ReadFromJsonAsync<List<DeviceSummary>>(ct) ?? new List<DeviceSummary>();
+    }
+
+    public async Task<bool> RevokeDeviceAsync(string id, string reason, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Devices.Revoke(id))
+        {
+            Content = JsonContent.Create(new DeviceRevokeRequest(reason)),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
     }
 
     public void Dispose() => _http.Dispose();

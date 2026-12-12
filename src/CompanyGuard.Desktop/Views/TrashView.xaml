@@ -12,6 +12,7 @@
             <Button Content="Charger" Command="{Binding LoadCommand}" Margin="12,0,0,0"/>
             <Button Content="Purger" Command="{Binding PurgeCommand}" Margin="12,0,0,0"/>
             <Button Content="Supprimer définitivement" Command="{Binding DeleteCommand}" Margin="12,0,0,0"/>
+            <Button Content="Restaurer" Command="{Binding RestoreCommand}" Margin="12,0,0,0"/>
         </StackPanel>
         <ListBox Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
             <ListBox.ItemTemplate>

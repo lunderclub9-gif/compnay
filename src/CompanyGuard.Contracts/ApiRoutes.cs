@@ -68,6 +68,7 @@ public static class ApiRoutes
         public static string Get(string id) => Prefix + "/documents/" + id;
         public static string Update(string id) => Prefix + "/documents/" + id;
         public static string Delete(string id) => Prefix + "/documents/" + id;
+        public static string Restore(string id) => Prefix + "/documents/" + id + "/restore";
         public static string Versions(string id) => Prefix + "/documents/" + id + "/versions";
         public static string Blob(string id) => Prefix + "/documents/" + id + "/blob";
     }

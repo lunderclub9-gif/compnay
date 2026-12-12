@@ -127,6 +127,15 @@ public static class RecordEndpoints
             store.TrashDocument(id);
             return Results.NoContent();
         });
+        group.MapPost("/documents/{id}/restore", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.DocumentDelete)) return Forbidden();
+            var doc = store.GetDocument(id);
+            if (doc is null || doc.TrashedAtUtc is null) return Results.NotFound();
+            store.RestoreDocument(id);
+            return Results.NoContent();
+        });
         group.MapDelete("/documents/{id}", (string id, HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();

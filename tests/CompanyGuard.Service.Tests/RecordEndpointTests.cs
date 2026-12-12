@@ -91,6 +91,59 @@ public sealed class RecordEndpointTests
         Assert.Equal(payload, downloaded);
     }
 
+    [Fact]
+    public async Task DocumentTrashAndRestoreRoundTrip()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.Prefix + "/admin"))
+        { Content = JsonContent.Create(new AdminAccountCreateRequest("admin", "Administrateur", Password)) })
+        {
+            req.Headers.Add(SetupHeaders.FirstRunToken, token);
+            using var resp = await fixture.Client.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+        }
+
+        using var loginResp = await fixture.Client.PostAsJsonAsync(fixture.Url(ApiRoutes.Auth.Login), new LoginRequest("admin", Password));
+        loginResp.EnsureSuccessStatusCode();
+        var login = await loginResp.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+
+        using var docReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Create))
+        { Content = JsonContent.Create(new DocumentCreateRequest("Doc corbeille", "desc", "text/plain", null)) };
+        docReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
+        using var docResp = await fixture.Client.SendAsync(docReq);
+        docResp.EnsureSuccessStatusCode();
+        var doc = await docResp.Content.ReadFromJsonAsync<DocumentDto>();
+        Assert.NotNull(doc);
+
+        using var trashReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Get(doc!.Id) + "/trash"));
+        trashReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var trashResp = await fixture.Client.SendAsync(trashReq);
+        trashResp.EnsureSuccessStatusCode();
+
+        using var listTrashReq = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Documents.List.Replace("/documents", "/documents/trash")));
+        listTrashReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var listTrashResp = await fixture.Client.SendAsync(listTrashReq);
+        listTrashResp.EnsureSuccessStatusCode();
+        var trashed = await listTrashResp.Content.ReadFromJsonAsync<List<DocumentDto>>();
+        Assert.Contains(trashed!, d => d.Id == doc.Id);
+
+        using var restoreReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Restore(doc.Id)));
+        restoreReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var restoreResp = await fixture.Client.SendAsync(restoreReq);
+        restoreResp.EnsureSuccessStatusCode();
+
+        using var listDocsReq = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Documents.List));
+        listDocsReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var listDocsResp = await fixture.Client.SendAsync(listDocsReq);
+        listDocsResp.EnsureSuccessStatusCode();
+        var docs = await listDocsResp.Content.ReadFromJsonAsync<List<DocumentDto>>();
+        Assert.Contains(docs!, d => d.Id == doc.Id);
+    }
+
     private sealed class ServiceFixture : IAsyncDisposable
     {
         private readonly ServiceRuntime _runtime;

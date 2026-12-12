@@ -545,6 +545,43 @@ public partial class DocumentsViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
+    [RelayCommand]
+    private async Task UploadAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Choisir un fichier", Filter = "Tous les fichiers (*.*)|*.*" };
+        if (dialog.ShowDialog() != true) return;
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var bytes = await System.IO.File.ReadAllBytesAsync(dialog.FileName);
+            var version = await _api.UploadDocumentVersionAsync(SelectedDocument.Id, System.IO.Path.GetFileName(dialog.FileName), string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, bytes);
+            if (version is null) { StatusMessage = "Téléversement refusé par le service."; return; }
+            await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == SelectedDocument.Id);
+            StatusMessage = "Version téléversée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Téléversement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var bytes = await _api.DownloadDocumentBlobAsync(SelectedDocument.Id);
+            if (bytes is null) { StatusMessage = "Téléchargement refusé par le service."; return; }
+            var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Enregistrer le fichier", FileName = SelectedDocument.Title };
+            if (dialog.ShowDialog() != true) return;
+            await System.IO.File.WriteAllBytesAsync(dialog.FileName, bytes);
+            StatusMessage = "Fichier téléchargé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Téléchargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public DocumentsViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -687,6 +724,21 @@ public partial class TrashViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task RestoreAsync()
+    {
+        if (SelectedItem is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.RestoreDocumentAsync(SelectedItem.Id)) { StatusMessage = "Restauration refusée par le service."; return; }
+            SelectedItem = null;
+            await LoadAsync(); StatusMessage = "Document restauré.";
+        }
+        catch (Exception ex) { StatusMessage = $"Restauration impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
     private async Task PurgeAsync()
     {
         IsBusy = true; StatusMessage = string.Empty;
@@ -785,11 +837,14 @@ public partial class BackupViewModel : ObservableObject
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    public ObservableCollection<DeviceSummary> Devices { get; } = new();
+    [ObservableProperty] private DeviceSummary? _selectedDevice;
     [ObservableProperty] private string _status = "Paramètres";
     [ObservableProperty] private string _userName = string.Empty;
     [ObservableProperty] private string _displayName = string.Empty;
     [ObservableProperty] private string _role = string.Empty;
     [ObservableProperty] private string _permissions = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isBusy;
 
     [RelayCommand]
@@ -805,6 +860,9 @@ public partial class SettingsViewModel : ObservableObject
             DisplayName = me.DisplayName;
             Role = me.Role;
             Permissions = string.Join(", ", me.Permissions);
+
+            Devices.Clear();
+            foreach (var d in await _api.ListDevicesAsync()) Devices.Add(d);
             Status = "Paramètres";
         }
         catch (Exception ex)
@@ -815,6 +873,22 @@ public partial class SettingsViewModel : ObservableObject
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task RevokeAsync()
+    {
+        if (SelectedDevice is null) { StatusMessage = "Sélectionnez un appareil."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.RevokeDeviceAsync(SelectedDevice.Id, "revoked")) { StatusMessage = "Révocation refusée par le service."; return; }
+            SelectedDevice = null;
+            await LoadAsync();
+            StatusMessage = "Appareil révoqué.";
+        }
+        catch (Exception ex) { StatusMessage = $"Révocation impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
 
     public SettingsViewModel(CompanyGuardApiClient api) { _api = api; }
