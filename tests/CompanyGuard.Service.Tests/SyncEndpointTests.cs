@@ -91,6 +91,97 @@ public sealed class SyncEndpointTests
         Assert.True(pull!.Changes.Count >= 1);
     }
 
+    [Fact]
+    public async Task PushWithStaleBaseRevisionReturnsConflict()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        var create = new SyncPushOperation("task", "t3", "create", "{\"title\":\"z\"}", 0, "idem-create");
+        using var pushCreate = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { create })) };
+        pushCreate.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var created = await fixture.Client.SendAsync(pushCreate);
+        created.EnsureSuccessStatusCode();
+        var createdBody = await created.Content.ReadFromJsonAsync<SyncPushResponse>();
+        Assert.True(createdBody!.Results[0].Accepted);
+        Assert.Equal(1, createdBody.Results[0].Revision);
+
+        // Stale base revision must be refused and must return the server state.
+        var stale = new SyncPushOperation("task", "t3", "update", "{\"title\":\"other\"}", 0, "idem-stale");
+        using var pushStale = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { stale })) };
+        pushStale.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var staleResp = await fixture.Client.SendAsync(pushStale);
+        staleResp.EnsureSuccessStatusCode();
+        var staleBody = await staleResp.Content.ReadFromJsonAsync<SyncPushResponse>();
+        var result = staleBody!.Results[0];
+        Assert.False(result.Accepted);
+        Assert.Equal(1, result.Revision);
+        Assert.False(string.IsNullOrWhiteSpace(result.ConflictPayloadJson));
+        Assert.Equal("Conflit de révision.", result.Error);
+    }
+
+    [Fact]
+    public async Task RevokedDeviceCannotSync()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        Assert.False(string.IsNullOrWhiteSpace(login.DeviceId));
+
+        using (var revoke = new HttpRequestMessage(HttpMethod.Delete, fixture.Url(ApiRoutes.Devices.Revoke(login.DeviceId))))
+        {
+            revoke.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+            revoke.Content = JsonContent.Create(new DeviceRevokeRequest("test"));
+            using var revokeResp = await fixture.Client.SendAsync(revoke);
+            revokeResp.EnsureSuccessStatusCode();
+        }
+
+        using var pull = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Sync.Pull) + "?since=0&deviceId=" + Uri.EscapeDataString(login.DeviceId));
+        pull.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var pullResp = await fixture.Client.SendAsync(pull);
+        // Revocation also revokes the device's access token, so the server answers 401 before
+        // it reaches the device check. Both statuses mean the device can no longer sync.
+        Assert.True(
+            pullResp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden,
+            $"Expected 401 or 403, got {(int)pullResp.StatusCode}.");
+    }
+
+    [Fact]
+    public async Task PushRejectsUnsupportedEntityType()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        var op = new SyncPushOperation("payroll", "x1", "create", "{}", 0, "idem-unsupported");
+        using var push = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { op })) };
+        push.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var resp = await fixture.Client.SendAsync(push);
+        resp.EnsureSuccessStatusCode();
+        var body = await resp.Content.ReadFromJsonAsync<SyncPushResponse>();
+        Assert.False(body!.Results[0].Accepted);
+        Assert.False(string.IsNullOrWhiteSpace(body.Results[0].Error));
+    }
+
+    private static async Task<LoginResponse> CreateAdminAndLoginAsync(ServiceFixture fixture)
+    {
+        var token = fixture.TokenStore.Read().Token;
+        using (var req = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.Prefix + "/admin"))
+        { Content = JsonContent.Create(new AdminAccountCreateRequest("admin", "Administrateur", Password)) })
+        {
+            req.Headers.Add(SetupHeaders.FirstRunToken, token);
+            using var resp = await fixture.Client.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+        }
+        using var loginResp = await fixture.Client.PostAsJsonAsync(fixture.Url(ApiRoutes.Auth.Login), new LoginRequest("admin", Password));
+        loginResp.EnsureSuccessStatusCode();
+        return (await loginResp.Content.ReadFromJsonAsync<LoginResponse>())!;
+    }
+
     private sealed class ServiceFixture : IAsyncDisposable
     {
         private readonly ServiceRuntime _runtime;

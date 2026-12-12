@@ -195,6 +195,20 @@ public sealed class IdentityStore
         command.Parameters.AddWithValue("$id", deviceId);
         command.ExecuteNonQuery();
 
+        // Record the revocation so every sync call can refuse this device.
+        using (var revocation = connection.CreateCommand())
+        {
+            revocation.CommandText = """
+                INSERT INTO device_revocation (id, device_id, revoked_at_utc, reason)
+                VALUES ($id, $device, $now, $reason);
+                """;
+            revocation.Parameters.AddWithValue("$id", Ids.NewString());
+            revocation.Parameters.AddWithValue("$device", deviceId);
+            revocation.Parameters.AddWithValue("$now", now.ToString("O", CultureInfo.InvariantCulture));
+            revocation.Parameters.AddWithValue("$reason", reason);
+            revocation.ExecuteNonQuery();
+        }
+
         // Revoke all sessions for this device.
         using var revokeSessions = connection.CreateCommand();
         revokeSessions.CommandText = """

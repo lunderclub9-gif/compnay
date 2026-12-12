@@ -25,6 +25,9 @@ public sealed class CompanyGuardApiClient : IDisposable
 
     public string? RefreshToken => _refreshToken;
 
+    /// <summary>Device identifier issued at login, sent with every sync call.</summary>
+    public string? DeviceId { get; private set; }
+
     private void AddAuth(HttpRequestMessage req)
     {
         if (!string.IsNullOrWhiteSpace(_token))
@@ -40,6 +43,7 @@ public sealed class CompanyGuardApiClient : IDisposable
         {
             _token = login.AccessToken;
             _refreshToken = login.RefreshToken;
+            DeviceId = login.DeviceId;
         }
         return login;
     }
@@ -79,6 +83,60 @@ public sealed class CompanyGuardApiClient : IDisposable
         _token = null;
         _refreshToken = null;
         return resp.IsSuccessStatusCode;
+    }
+
+    /// <summary>
+    /// Pulls server changes since the given sequence. A 401 triggers one refresh and one retry;
+    /// a failed refresh returns null so the caller can ask the user to sign in again.
+    /// </summary>
+    public async Task<SyncPullResponse?> PullSyncAsync(long since, CancellationToken ct = default)
+    {
+        var url = ApiRoutes.Sync.Pull + "?since=" + since.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (!string.IsNullOrWhiteSpace(DeviceId)) url += "&deviceId=" + Uri.EscapeDataString(DeviceId);
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            resp.Dispose();
+            if (await RefreshAsync(ct) is null) return null;
+            using var retry = new HttpRequestMessage(HttpMethod.Get, url);
+            AddAuth(retry);
+            resp = await _http.SendAsync(retry, ct);
+        }
+        if (!resp.IsSuccessStatusCode) { resp.Dispose(); return null; }
+        using (resp)
+        {
+            return await resp.Content.ReadFromJsonAsync<SyncPullResponse>(ct);
+        }
+    }
+
+    /// <summary>Pushes local operations. Idempotency keys make a retry safe after a timeout.</summary>
+    public async Task<SyncPushResponse?> PushSyncAsync(IReadOnlyList<SyncPushOperation> operations, CancellationToken ct = default)
+    {
+        var url = ApiRoutes.Sync.Push;
+        if (!string.IsNullOrWhiteSpace(DeviceId)) url += "?deviceId=" + Uri.EscapeDataString(DeviceId);
+
+        async Task<HttpResponseMessage> SendAsync()
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(new SyncPushRequest(operations)) };
+            AddAuth(req);
+            return await _http.SendAsync(req, ct);
+        }
+
+        var resp = await SendAsync();
+        if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            resp.Dispose();
+            if (await RefreshAsync(ct) is null) return null;
+            resp = await SendAsync();
+        }
+        if (!resp.IsSuccessStatusCode) { resp.Dispose(); return null; }
+        using (resp)
+        {
+            return await resp.Content.ReadFromJsonAsync<SyncPushResponse>(ct);
+        }
     }
 
     public async Task<IReadOnlyList<ContractDto>> ListContractsAsync(CancellationToken ct = default)

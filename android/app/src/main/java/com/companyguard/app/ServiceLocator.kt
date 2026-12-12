@@ -1,27 +1,72 @@
 package com.companyguard.app
 
 import android.content.Context
+import androidx.room.Room
 import com.companyguard.app.data.api.ApiService
 import com.companyguard.app.data.local.AppDatabase
 import com.companyguard.app.data.repository.AuthRepository
+import com.companyguard.app.data.repository.ConnectionDiagnostics
 import com.companyguard.app.data.repository.ReminderRepository
-import okhttp3.OkHttpClient
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
+import com.companyguard.app.data.repository.SyncRepository
+import com.companyguard.app.data.security.SecureSettingsStore
 
+/**
+ * Manual dependency wiring. The API client is built from the saved server endpoint, so a real
+ * phone can reach the Windows host on its LAN. There is no fixed emulator URL.
+ */
 object ServiceLocator {
     private lateinit var appContext: Context
-    private val database by lazy { androidx.room.Room.databaseBuilder(appContext, AppDatabase::class.java, "companyguard.db").build() }
-    private val api by lazy {
-        Retrofit.Builder()
-            .baseUrl("https://10.0.2.2:7443/")
-            .client(OkHttpClient.Builder().build())
-            .addConverterFactory(GsonConverterFactory.create())
+
+    val settings: SecureSettingsStore by lazy { SecureSettingsStore(appContext) }
+
+    private val database: AppDatabase by lazy {
+        Room.databaseBuilder(appContext, AppDatabase::class.java, "companyguard.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2)
             .build()
-            .create(ApiService::class.java)
     }
-    val authRepository by lazy { AuthRepository(appContext, api) }
-    val reminderRepository by lazy { ReminderRepository(appContext, api, database.reminderDao(), authRepository) }
+
+    @Volatile
+    private var cachedApi: ApiService? = null
+
+    @Volatile
+    private var cachedApiKey: String? = null
+
+    /** Returns null until the owner has saved a valid server endpoint. */
+    fun apiService(): ApiService? {
+        val baseUrl = settings.serverBaseUrl ?: return null
+        val pin = settings.certificatePin
+        val key = "$baseUrl|${pin ?: ""}"
+        if (key == cachedApiKey && cachedApi != null) return cachedApi
+        return synchronized(this) {
+            if (key != cachedApiKey) {
+                cachedApi = com.companyguard.app.data.api.ApiClientFactory.create(baseUrl, pin)
+                cachedApiKey = key
+            }
+            cachedApi
+        }
+    }
+
+    /** Rebuilds the client after the endpoint or certificate pin changes. */
+    fun invalidateApiClient() {
+        synchronized(this) {
+            cachedApi = null
+            cachedApiKey = null
+        }
+    }
+
+    val authRepository: AuthRepository by lazy { AuthRepository(appContext, ::apiService) }
+
+    val reminderRepository: ReminderRepository by lazy {
+        ReminderRepository(database.reminderDao(), database.outboxDao())
+    }
+
+    val syncRepository: SyncRepository by lazy {
+        SyncRepository(database, authRepository, ::apiService)
+    }
+
+    val connectionDiagnostics: ConnectionDiagnostics by lazy {
+        ConnectionDiagnostics(settings, ::apiService)
+    }
 
     fun init(context: Context) {
         appContext = context.applicationContext

@@ -1,0 +1,106 @@
+# Security review and offline sync hardening
+
+Date: 12 December 2026  
+Branch: `feature/company-guard-offline-sync-hardening`  
+Base commit: `8a73cfe11bcc58b47459e8898f45d19b7a6b558a` (`feature/company-guard-v1-complete`)
+
+This document records what was verified in the code, what was fixed, and what remains
+unverified. No Windows 11 host, Android phone or 4 GB test machine was available, so device
+acceptance and performance results are not claimed.
+
+## 1. Findings verified before the fixes
+
+| # | Finding | Where | Severity | State |
+| --- | --- | --- | --- | --- |
+| 1 | Login wrote the refresh token to storage but did not update the in-memory `_refreshToken` state, so the first refresh after login failed. | `AuthRepository.kt` (previous version) | High | FIXED |
+| 2 | Logout used `GlobalScope`, which is unstructured and survives the repository lifetime. | `AuthRepository.kt` | Medium | FIXED |
+| 3 | The API base URL was hardcoded to `https://10.0.2.2:7443/`, an emulator-only address. Real phones could not connect. | `ServiceLocator.kt` | Critical | FIXED |
+| 4 | `SyncWorker` only refreshed the reminder list. It ignored the outbox, fetch failures, authentication and retry policy. | `SyncWorker.kt` | Critical | FIXED |
+| 5 | Device revocation updated the `device` row but never wrote a `device_revocation` row, so `IsDeviceRevoked` always returned false. | `IdentityStore.RevokeDevice`, `SyncEndpoints` | Critical | FIXED |
+| 6 | Sync push accepted every entity type without checking the caller's permissions. | `SyncEndpoints.cs` | Critical | FIXED |
+| 7 | Sync pull returned every entity type to every authenticated user, regardless of role. | `SyncEndpoints.cs` | High | FIXED |
+| 8 | Conflict detection read `revision` from business tables that are not populated by sync, so a create followed by an update never conflicted. | `SyncEndpoints.GetRevision` | High | FIXED |
+| 9 | The push replay check matched only the idempotency key, so a key reused for a different entity could be reported as accepted. | `SyncEndpoints.cs` | Medium | FIXED |
+| 10 | No offline outbox and no pull-before-push existed on Android. | Android data layer | Critical | FIXED |
+
+## 2. Fixes applied
+
+### 2.1 Android authentication
+
+- Login persists and mirrors both access and refresh tokens, plus device id and user name.
+- Refresh rotates the pair under a `Mutex`; the rotated refresh token is written to
+  Keystore-backed `EncryptedSharedPreferences` before it is used again.
+- A 401 or 403 on refresh clears the session and sets `sessionExpired`, so the UI returns to
+  the login screen instead of staying in a false authenticated state.
+- Network failures keep the session: an offline phone is not logged out.
+- Logout clears local state first (works offline) and sends remote revocation from a
+  `SupervisorJob` scope, not `GlobalScope`.
+- No password or token is logged anywhere.
+
+### 2.2 Android server connection
+
+- `ServerEndpoint` accepts only `https://`, rejects credentials, query strings and invalid
+  ports, accepts LAN IPv4/IPv6 addresses and hostnames, and normalises a trailing slash.
+- `SecureSettingsStore` keeps the endpoint and optional certificate pin in
+  `EncryptedSharedPreferences`.
+- `ApiClientFactory` keeps platform TLS validation and hostname verification. A pin is only
+  added as an additional constraint when the owner provides the server fingerprint.
+  Cleartext traffic is disabled in the manifest.
+- The login screen has server address, certificate fingerprint, "Tester la connexion" and
+  French diagnostics for unreachable host, timeout, TLS/pin failure and unhealthy service.
+
+### 2.3 Android sync engine
+
+- Room schema v2 adds `outbox`, `sync_state` and `sync_conflict`; migration `1 → 2` keeps
+  existing reminders.
+- Writes are local-first: the reminder is stored, then an outbox row with a UUIDv7 entity id,
+  a UUIDv7 idempotency key and the base revision.
+- `SyncRepository.sync()` pulls pages of 500, applies tombstones, advances the watermark after
+  each page, then pushes up to 100 outbox operations.
+- A pulled change never overwrites an entity that still has a pending outbox row.
+- An accepted push updates the local revision and removes the outbox row.
+- A stale base revision records a conflict, keeps the local payload in `sync_conflict`, and
+  applies the server state locally (no field-level merge in V1.0).
+- A rejected permission or invalid operation is retried a bounded number of times, then
+  recorded as a conflict so the user can see the local change.
+- `SyncWorker` requires network, retries transient failures with exponential backoff, and
+  returns success only when the run actually completed or there is nothing to do.
+
+### 2.4 Server
+
+- Migration `0007_sync_entity_revision` adds a per-entity revision counter, independent of the
+  business tables, so offline-created entities have reliable conflict detection.
+- Pull filters by the caller's read permissions and returns the entity revision.
+- Push checks create/update/delete permission per entity type, requires an idempotency key,
+  limits the batch to 200 operations, and rejects unknown entity types and operations.
+- Revocation writes `device_revocation`; sync checks both that table and the device row.
+- Watermarks and device last-seen are updated on pull and push.
+
+### 2.5 Windows client
+
+- `CompanyGuardApiClient` gained `PullSyncAsync` and `PushSyncAsync` with the same protocol,
+  a device id from login, and one refresh-and-retry on HTTP 401.
+- A durable Windows outbox is not implemented. The desktop reads and writes the local service
+  database, so local work does not depend on the network.
+
+## 3. Evidence
+
+| Check | Result | Command |
+| --- | --- | --- |
+| .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
+| Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
+| .NET tests | 98 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| New sync tests | 5 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull) |
+| Android unit tests | 9 passed | `./gradlew :app:testDebugUnitTest` |
+| Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
+
+## 4. Not verified
+
+1. Windows 11 acceptance run: no host available.
+2. Real Android phone against the Windows service over LAN: no device available.
+3. Certificate pinning against the service certificate: the fingerprint flow exists, but it was
+   not exercised against the real private CA.
+4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
+   server settings use the Keystore. This remains a gap.
+5. Performance on a 4 GB / N100 machine: not measured.
+6. Windows offline outbox: not implemented.

@@ -1,6 +1,9 @@
 # Build output
 bin/
 obj/
+android/.gradle/
+android/app/build/
+android/local.properties
 artifacts/
 publish/
 *.user

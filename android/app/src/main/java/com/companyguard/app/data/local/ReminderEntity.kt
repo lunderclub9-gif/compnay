@@ -10,5 +10,6 @@ data class ReminderEntity(
     val description: String?,
     val dueAtUtc: String,
     val priority: Int,
-    val completed: Boolean
+    val completed: Boolean,
+    val revision: Long = 0
 )

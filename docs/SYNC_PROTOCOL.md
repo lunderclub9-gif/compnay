@@ -1,7 +1,44 @@
 # Sync Protocol (Baseline V1.0)
 
-- UUIDv7 identifiers. change_seq monotonic server-side counter.
-- Pull before push. GET /api/v1/sync/pull?since returns change_log rows.
-- Push accepts up to N operations with idempotency keys; returns accepted/conflict.
-- Tombstones win. No field-level merge (Release 1.1).
-- Retry with exponential backoff on client. No permanent polling.
+## Identifiers and ordering
+
+- UUIDv7 identifiers; a client mints the id offline, so no id is rewritten later.
+- `change_seq` is a monotonic server counter. Pull pages are ordered by `change_seq` and
+  limited to 500 changes.
+- Every accepted change bumps `sync_entity_revision (entity_type, entity_id)`. Business-table
+  revisions are also bumped when the row exists.
+
+## Client loop (Android `SyncRepository`, Windows `CompanyGuardApiClient`)
+
+1. Pull: `GET /api/v1/sync/pull?since=<watermark>&deviceId=<id>`.
+2. Apply changes and tombstones; store the new watermark only after the page is applied, so an
+   interrupted run resumes without a gap.
+3. Do not apply a pulled change for an entity that still has a pending outbox row.
+4. Push: `POST /api/v1/sync/push?deviceId=<id>` with up to 100 operations.
+5. For each result: accepted → update local revision and delete the outbox row; conflict →
+   record `sync_conflict`, apply the server state locally, delete the outbox row; error →
+   retry with backoff, bounded attempts.
+6. Repeat until nothing is pending. No polling: WorkManager runs the sync every 15 minutes,
+   after login, and when the device regains network.
+
+## Operations
+
+- `create`, `update`, `delete` for `reminder`, `task`, `contract`, `document`, `asset`.
+- `idempotency_key` is required and unique per entity. Replaying the same key returns the
+  original `change_seq`.
+- `base_revision` is the revision the client last saw. If it differs from the server revision,
+  the operation is refused with `conflictPayloadJson` and `error = "Conflit de révision."`.
+
+## Security
+
+- Every pull is filtered by the caller's read permission for each entity type.
+- Every push checks the write permission for the operation.
+- A revoked device is refused with 403; a revoked access token gets 401.
+- Server payloads are stored, not executed. Entity types outside the list are rejected.
+
+## Limits
+
+- No field-level merge in V1.0: the server state wins locally and the local payload is kept in
+  `sync_conflict` for the user.
+- Binary document content is not part of sync; only metadata changes are exchanged.
+- Advanced synchronisation (field merge, presence, live updates) stays deferred to V1.1 by D7.

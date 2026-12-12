@@ -83,11 +83,11 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Reminders and local notifications | IMPLEMENTED (partial) | `RemindersScreen`, `NotificationWorker` per-reminder. |
 | Tasks and calendar | NOT RUN | Not implemented. |
 | Document access and downloads | NOT RUN | Not implemented. |
-| Offline local data | IMPLEMENTED (partial) | Room `ReminderEntity` only. |
-| Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences`. |
-| Background synchronization | IMPLEMENTED (partial) | `SyncWorker`. |
-| Outbox for offline changes | NOT RUN | Not implemented. |
-| Device management and logout | IMPLEMENTED (partial) | Logout in `AuthRepository`. |
+| Offline local data | IMPLEMENTED | Room reminders, outbox, sync state and conflicts (schema v2). |
+| Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences` for session and server settings. |
+| Background synchronization | IMPLEMENTED | `SyncWorker` runs pull-then-push with network constraint and exponential backoff. |
+| Outbox for offline changes | IMPLEMENTED | Room `outbox` table with UUIDv7 ids and idempotency keys. |
+| Device management and logout | IMPLEMENTED | Local-first logout, remote revocation best effort, session-expiry redirect. |
 
 ## 7. Synchronization
 
@@ -95,15 +95,16 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | --- | --- | --- |
 | Initial and incremental sync | IMPLEMENTED | Sync endpoints. |
 | Change sequence pagination | IMPLEMENTED | Limit 500. |
-| Offline outbox | NOT RUN | Not implemented. |
-| Idempotent operations | IMPLEMENTED | Idempotency keys. |
-| Tombstones | IMPLEMENTED | Tombstones migration. |
-| Retry and exponential backoff | NOT RUN | Client retry not implemented. |
-| Conflict detection and 409 handling | IMPLEMENTED | Revision conflict detection. |
-| Permission-change handling | IMPLEMENTED | Auth checks. |
-| Pull-before-push | NOT RUN | Not implemented. |
-| Device revocation | IMPLEMENTED | Device revoke endpoint. |
-| Safe recovery after interrupted sync | NOT RUN | Not implemented. |
+| Offline outbox | IMPLEMENTED (Android); API methods only on Windows | Room `outbox`; `PullSyncAsync`/`PushSyncAsync` in `CompanyGuardApiClient`. |
+| Idempotent operations | IMPLEMENTED | `idempotency_key` unique index and replay checks keyed by entity. |
+| Tombstones | IMPLEMENTED | Tombstones migration and pull merge. |
+| Retry and exponential backoff | IMPLEMENTED (Android) | `SyncWorker` returns `retry` and WorkManager backs off exponentially. |
+| Conflict detection and 409 handling | IMPLEMENTED | `sync_entity_revision` per entity; stale base revision returns `ConflictPayloadJson`. |
+| Permission-change handling | IMPLEMENTED | Pull filters by read permission; push checks the write permission per operation. |
+| Pull-before-push | IMPLEMENTED | `SyncRepository.sync()` pulls, then drains the outbox. |
+| Device revocation | IMPLEMENTED | `device_revocation` row written on revoke; sync refuses the device. |
+| Safe recovery after interrupted sync | IMPLEMENTED | Watermark stored after each applied page; idempotency keys make push replay safe. |
+| Windows offline queue | NOT IMPLEMENTED | Desktop works against the local service; no durable Windows outbox yet. |
 
 ## 8. Performance and acceptance
 

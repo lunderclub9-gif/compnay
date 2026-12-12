@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -23,12 +24,30 @@ class MainActivity : ComponentActivity() {
 
             NavHost(navController = navController, startDestination = start) {
                 composable("login") {
-                    LoginScreen(LoginViewModel()) { navController.navigate("dashboard") { popUpTo("login") { inclusive = true } } }
+                    val loginViewModel: LoginViewModel = viewModel()
+                    LoginScreen(loginViewModel) {
+                        navController.navigate("dashboard") {
+                            popUpTo("login") { inclusive = true }
+                        }
+                    }
                 }
                 composable("dashboard") {
+                    val expired by auth.sessionExpired.collectAsState()
+                    LaunchedEffect(expired) {
+                        if (expired) {
+                            navController.navigate("login") {
+                                popUpTo("dashboard") { inclusive = true }
+                            }
+                        }
+                    }
                     DashboardScreen(
                         onReminders = { navController.navigate("reminders") },
-                        onLogout = { auth.logout(); navController.navigate("login") { popUpTo("dashboard") { inclusive = true } } }
+                        onLogout = {
+                            auth.logout()
+                            navController.navigate("login") {
+                                popUpTo("dashboard") { inclusive = true }
+                            }
+                        }
                     )
                 }
                 composable("reminders") {

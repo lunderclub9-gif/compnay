@@ -2,8 +2,40 @@ package com.companyguard.app.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ReminderEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [ReminderEntity::class, OutboxEntity::class, SyncStateEntity::class, SyncConflictEntity::class],
+    version = 2,
+    exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
+    abstract fun outboxDao(): OutboxDao
+    abstract fun syncStateDao(): SyncStateDao
+    abstract fun syncConflictDao(): SyncConflictDao
+
+    companion object {
+        /** Adds the revision column and the offline sync tables without losing local data. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE reminders ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS outbox (" +
+                        "id TEXT NOT NULL PRIMARY KEY, entityType TEXT NOT NULL, entityId TEXT NOT NULL, " +
+                        "operation TEXT NOT NULL, payloadJson TEXT, baseRevision INTEGER NOT NULL, " +
+                        "idempotencyKey TEXT NOT NULL, createdAtUtc TEXT NOT NULL, " +
+                        "attemptCount INTEGER NOT NULL DEFAULT 0, lastError TEXT)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS ix_outbox_idempotency ON outbox(idempotencyKey)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sync_conflict (" +
+                        "id TEXT NOT NULL PRIMARY KEY, entityType TEXT NOT NULL, entityId TEXT NOT NULL, " +
+                        "localPayloadJson TEXT, serverPayloadJson TEXT, detectedAtUtc TEXT NOT NULL)"
+                )
+            }
+        }
+    }
 }
