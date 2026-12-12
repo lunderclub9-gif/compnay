@@ -10,12 +10,41 @@
             <TextBlock Text="Contrats" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
             <Button Content="Charger" Command="{Binding LoadCommand}" Margin="12,0,0,0"/>
         </StackPanel>
-        <ListBox Grid.Row="1" ItemsSource="{Binding Contracts}">
-            <ListBox.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding Title}"/>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="360"/>
+            </Grid.ColumnDefinitions>
+            <ListBox ItemsSource="{Binding Contracts}" SelectedItem="{Binding SelectedContract, Mode=TwoWay}" Margin="0,0,8,0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Title}"/>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                <TextBlock Text="Référence" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding Reference, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Titre" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Parties" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding Parties, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Contact" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding ContactInfo, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Début (ISO)" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding StartDate, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Fin (ISO)" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding EndDate, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <TextBlock Text="Statut" Margin="0,0,0,4"/>
+                <TextBox Text="{Binding Status, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"/>
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="Créer" Command="{Binding CreateCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Mettre à jour" Command="{Binding UpdateCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Renouveler" Command="{Binding RenewCommand}" Margin="0,0,8,0"/>
+                    <Button Content="Supprimer" Command="{Binding DeleteCommand}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding StatusMessage}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </UserControl>

@@ -3,28 +3,38 @@ package com.companyguard.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.companyguard.app.ui.screens.DashboardScreen
+import com.companyguard.app.ui.screens.LoginScreen
+import com.companyguard.app.ui.screens.RemindersScreen
+import com.companyguard.app.ui.viewmodel.LoginViewModel
+import com.companyguard.app.ui.viewmodel.RemindersViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { CompanyGuardApp() }
-    }
-}
+        setContent {
+            val navController = rememberNavController()
+            val auth = ServiceLocator.authRepository
+            val start = if (auth.isLoggedIn) "dashboard" else "login"
 
-@Composable
-fun CompanyGuardApp() {
-    val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = "login") {
-        composable("login") { Text("Connexion COMPANY GUARD") }
-        composable("dashboard") { Text("Tableau de bord") }
-        composable("reminders") { Text("Rappels") }
-        composable("tasks") { Text("Tâches") }
-        composable("contracts") { Text("Contrats") }
-        composable("documents") { Text("Documents") }
+            NavHost(navController = navController, startDestination = start) {
+                composable("login") {
+                    LoginScreen(LoginViewModel()) { navController.navigate("dashboard") { popUpTo("login") { inclusive = true } } }
+                }
+                composable("dashboard") {
+                    DashboardScreen(
+                        onReminders = { navController.navigate("reminders") },
+                        onLogout = { auth.logout(); navController.navigate("login") { popUpTo("dashboard") { inclusive = true } } }
+                    )
+                }
+                composable("reminders") {
+                    RemindersScreen(RemindersViewModel()) { navController.popBackStack() }
+                }
+            }
+        }
     }
 }

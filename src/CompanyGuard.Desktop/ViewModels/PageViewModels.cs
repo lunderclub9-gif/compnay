@@ -11,12 +11,233 @@ public partial class DashboardViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     [ObservableProperty] private string _status = "Tableau de bord";
+    [ObservableProperty] private int _tasksCount;
+    [ObservableProperty] private int _contractsCount;
+    [ObservableProperty] private int _documentsCount;
+    [ObservableProperty] private int _assetsCount;
+    [ObservableProperty] private int _remindersCount;
+    [ObservableProperty] private int _backupsCount;
+    [ObservableProperty] private bool _isBusy;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        Status = "Chargement…";
+        try
+        {
+            TasksCount = (await _api.ListTasksAsync()).Count;
+            ContractsCount = (await _api.ListContractsAsync()).Count;
+            DocumentsCount = (await _api.ListDocumentsAsync()).Count;
+            AssetsCount = (await _api.ListAssetsAsync()).Count;
+            RemindersCount = (await _api.ListRemindersAsync()).Count;
+            BackupsCount = (await _api.ListBackupsAsync()).Count;
+            Status = "Tableau de bord";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Chargement impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public DashboardViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
 public partial class RemindersViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    public ObservableCollection<ReminderDto> Reminders { get; } = new();
+    [ObservableProperty] private ReminderDto? _selectedReminder;
+    [ObservableProperty] private string _title = string.Empty;
+    [ObservableProperty] private string _description = string.Empty;
+    [ObservableProperty] private string _category = string.Empty;
+    [ObservableProperty] private string _priority = "0";
+    [ObservableProperty] private string _dueAt = string.Empty;
+    [ObservableProperty] private string _recurrenceRule = string.Empty;
+    [ObservableProperty] private string _assignedUserId = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedReminderChanged(ReminderDto? value)
+    {
+        if (value is null) return;
+        Title = value.Title;
+        Description = value.Description ?? string.Empty;
+        Category = value.Category ?? string.Empty;
+        Priority = value.Priority.ToString();
+        DueAt = value.DueAtUtc.ToString("O");
+        RecurrenceRule = value.RecurrenceRule ?? string.Empty;
+        AssignedUserId = value.AssignedUserId ?? string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            Reminders.Clear();
+            foreach (var r in await _api.ListRemindersAsync()) Reminders.Add(r);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Chargement impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (!TryParse(out var priority, out var dueAt, out var error)) { StatusMessage = error; return; }
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateReminderAsync(new ReminderCreateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(Category) ? null : Category, priority, dueAt, string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule, string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync();
+            SelectedReminder = Reminders.FirstOrDefault(r => r.Id == created.Id);
+            StatusMessage = "Rappel créé.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Création impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        if (!TryParse(out var priority, out var dueAt, out var error)) { StatusMessage = error; return; }
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateReminderAsync(SelectedReminder.Id, new ReminderUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(Category) ? null : Category, priority, dueAt, string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule, string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync();
+            SelectedReminder = Reminders.FirstOrDefault(r => r.Id == updated.Id);
+            StatusMessage = "Rappel mis à jour.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Mise à jour impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteReminderAsync(SelectedReminder.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            SelectedReminder = null;
+            ClearForm();
+            await LoadAsync();
+            StatusMessage = "Rappel supprimé.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Suppression impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CompleteAsync()
+    {
+        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var done = await _api.CompleteReminderAsync(SelectedReminder.Id);
+            if (done is null) { StatusMessage = "Action refusée par le service."; return; }
+            await LoadAsync();
+            SelectedReminder = Reminders.FirstOrDefault(r => r.Id == done.Id);
+            StatusMessage = "Rappel marqué terminé.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Action impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SnoozeAsync()
+    {
+        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        if (!DateTimeOffset.TryParse(DueAt, out var until)) { StatusMessage = "Date de report invalide."; return; }
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var done = await _api.SnoozeReminderAsync(SelectedReminder.Id, new SnoozeRequest(until));
+            if (done is null) { StatusMessage = "Action refusée par le service."; return; }
+            await LoadAsync();
+            SelectedReminder = Reminders.FirstOrDefault(r => r.Id == done.Id);
+            StatusMessage = "Rappel reporté.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Action impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool TryParse(out int priority, out DateTimeOffset dueAt, out string error)
+    {
+        priority = 0;
+        dueAt = DateTimeOffset.UtcNow;
+        if (string.IsNullOrWhiteSpace(Title)) { error = "Le titre est obligatoire."; return false; }
+        if (!int.TryParse(Priority, out priority)) { error = "Priorité invalide."; return false; }
+        if (!DateTimeOffset.TryParse(DueAt, out dueAt)) { error = "Date d'échéance invalide."; return false; }
+        error = string.Empty;
+        return true;
+    }
+
+    private void ClearForm()
+    {
+        Title = string.Empty;
+        Description = string.Empty;
+        Category = string.Empty;
+        Priority = "0";
+        DueAt = string.Empty;
+        RecurrenceRule = string.Empty;
+        AssignedUserId = string.Empty;
+    }
+
     public RemindersViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -24,11 +245,104 @@ public partial class TasksViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<TaskDto> Tasks { get; } = new();
+    [ObservableProperty] private TaskDto? _selectedTask;
+    [ObservableProperty] private string _title = string.Empty;
+    [ObservableProperty] private string _description = string.Empty;
+    [ObservableProperty] private string _assigneeUserId = string.Empty;
+    [ObservableProperty] private string _dueAt = string.Empty;
+    [ObservableProperty] private string _priority = "0";
+    [ObservableProperty] private string _status = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedTaskChanged(TaskDto? value)
+    {
+        if (value is null) return;
+        Title = value.Title;
+        Description = value.Description ?? string.Empty;
+        AssigneeUserId = value.AssigneeUserId ?? string.Empty;
+        DueAt = value.DueAtUtc?.ToString("O") ?? string.Empty;
+        Priority = value.Priority.ToString();
+        Status = value.Status;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var t in await _api.ListTasksAsync()) Tasks.Add(t);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Tasks.Clear(); foreach (var t in await _api.ListTasksAsync()) Tasks.Add(t); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
+        if (!int.TryParse(Priority, out var priority)) { StatusMessage = "Priorité invalide."; return; }
+        DateTimeOffset? due = null;
+        if (!string.IsNullOrWhiteSpace(DueAt)) { if (!DateTimeOffset.TryParse(DueAt, out var d)) { StatusMessage = "Date d'échéance invalide."; return; } due = d; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateTaskAsync(new TaskCreateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(AssigneeUserId) ? null : AssigneeUserId, due, priority));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == created.Id); StatusMessage = "Tâche créée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
+        if (!int.TryParse(Priority, out var priority)) { StatusMessage = "Priorité invalide."; return; }
+        DateTimeOffset? due = null;
+        if (!string.IsNullOrWhiteSpace(DueAt)) { if (!DateTimeOffset.TryParse(DueAt, out var d)) { StatusMessage = "Date d'échéance invalide."; return; } due = d; }
+        var st = string.IsNullOrWhiteSpace(Status) ? SelectedTask.Status : Status;
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateTaskAsync(SelectedTask.Id, new TaskUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(AssigneeUserId) ? null : AssigneeUserId, due, priority, st));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == updated.Id); StatusMessage = "Tâche mise à jour.";
+        }
+        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteTaskAsync(SelectedTask.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            SelectedTask = null; Title = Description = AssigneeUserId = DueAt = Status = string.Empty; Priority = "0";
+            await LoadAsync(); StatusMessage = "Tâche supprimée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task CompleteAsync()
+    {
+        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var done = await _api.CompleteTaskAsync(SelectedTask.Id);
+            if (done is null) { StatusMessage = "Action refusée par le service."; return; }
+            await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == done.Id); StatusMessage = "Tâche terminée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Action impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public TasksViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -36,11 +350,107 @@ public partial class ContractsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<ContractDto> Contracts { get; } = new();
+    [ObservableProperty] private ContractDto? _selectedContract;
+    [ObservableProperty] private string _reference = string.Empty;
+    [ObservableProperty] private string _title = string.Empty;
+    [ObservableProperty] private string _parties = string.Empty;
+    [ObservableProperty] private string _contactInfo = string.Empty;
+    [ObservableProperty] private string _startDate = string.Empty;
+    [ObservableProperty] private string _endDate = string.Empty;
+    [ObservableProperty] private string _status = "draft";
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedContractChanged(ContractDto? value)
+    {
+        if (value is null) return;
+        Reference = value.Reference;
+        Title = value.Title;
+        Parties = value.Parties ?? string.Empty;
+        ContactInfo = value.ContactInfo ?? string.Empty;
+        StartDate = value.StartDateUtc?.ToString("O") ?? string.Empty;
+        EndDate = value.EndDateUtc?.ToString("O") ?? string.Empty;
+        Status = value.Status;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var c in await _api.ListContractsAsync()) Contracts.Add(c);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Contracts.Clear(); foreach (var c in await _api.ListContractsAsync()) Contracts.Add(c); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Reference) || string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Référence et titre sont obligatoires."; return; }
+        DateTimeOffset? start = null, end = null;
+        if (!string.IsNullOrWhiteSpace(StartDate)) { if (!DateTimeOffset.TryParse(StartDate, out var s)) { StatusMessage = "Date de début invalide."; return; } start = s; }
+        if (!string.IsNullOrWhiteSpace(EndDate)) { if (!DateTimeOffset.TryParse(EndDate, out var e)) { StatusMessage = "Date de fin invalide."; return; } end = e; }
+        int? st = null;
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateContractAsync(new ContractCreateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, st));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == created.Id); StatusMessage = "Contrat créé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        if (string.IsNullOrWhiteSpace(Reference) || string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Référence et titre sont obligatoires."; return; }
+        DateTimeOffset? start = null, end = null;
+        if (!string.IsNullOrWhiteSpace(StartDate)) { if (!DateTimeOffset.TryParse(StartDate, out var s)) { StatusMessage = "Date de début invalide."; return; } start = s; }
+        if (!string.IsNullOrWhiteSpace(EndDate)) { if (!DateTimeOffset.TryParse(EndDate, out var e)) { StatusMessage = "Date de fin invalide."; return; } end = e; }
+        int? st = null;
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateContractAsync(SelectedContract.Id, new ContractUpdateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, st));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == updated.Id); StatusMessage = "Contrat mis à jour.";
+        }
+        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteContractAsync(SelectedContract.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            SelectedContract = null; Reference = Title = Parties = ContactInfo = StartDate = EndDate = Status = string.Empty;
+            await LoadAsync(); StatusMessage = "Contrat supprimé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task RenewAsync()
+    {
+        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var renewed = await _api.RenewContractAsync(SelectedContract.Id);
+            if (renewed is null) { StatusMessage = "Renouvellement refusé par le service."; return; }
+            await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == renewed.Id); StatusMessage = "Contrat renouvelé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Renouvellement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public ContractsViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -48,11 +458,93 @@ public partial class DocumentsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<DocumentDto> Documents { get; } = new();
+    [ObservableProperty] private DocumentDto? _selectedDocument;
+    [ObservableProperty] private string _title = string.Empty;
+    [ObservableProperty] private string _description = string.Empty;
+    [ObservableProperty] private string _mimeType = string.Empty;
+    [ObservableProperty] private string _tags = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedDocumentChanged(DocumentDto? value)
+    {
+        if (value is null) return;
+        Title = value.Title;
+        Description = value.Description ?? string.Empty;
+        MimeType = value.MimeType ?? string.Empty;
+        Tags = value.Tags ?? string.Empty;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var d in await _api.ListDocumentsAsync()) Documents.Add(d);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Documents.Clear(); foreach (var d in await _api.ListDocumentsAsync()) Documents.Add(d); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateDocumentAsync(new DocumentCreateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, string.IsNullOrWhiteSpace(Tags) ? null : Tags));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == created.Id); StatusMessage = "Document créé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateDocumentAsync(SelectedDocument.Id, new DocumentUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, string.IsNullOrWhiteSpace(Tags) ? null : Tags));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == updated.Id); StatusMessage = "Document mis à jour.";
+        }
+        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteDocumentAsync(SelectedDocument.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            SelectedDocument = null; Title = Description = MimeType = Tags = string.Empty;
+            await LoadAsync(); StatusMessage = "Document supprimé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task TrashAsync()
+    {
+        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.TrashDocumentAsync(SelectedDocument.Id)) { StatusMessage = "Mise à la corbeille refusée par le service."; return; }
+            SelectedDocument = null; Title = Description = MimeType = Tags = string.Empty;
+            await LoadAsync(); StatusMessage = "Document déplacé dans la corbeille.";
+        }
+        catch (Exception ex) { StatusMessage = $"Action impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public DocumentsViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -60,11 +552,91 @@ public partial class AssetsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<AssetDto> Assets { get; } = new();
+    [ObservableProperty] private AssetDto? _selectedAsset;
+    [ObservableProperty] private string _name = string.Empty;
+    [ObservableProperty] private string _description = string.Empty;
+    [ObservableProperty] private string _assetType = string.Empty;
+    [ObservableProperty] private string _identifier = string.Empty;
+    [ObservableProperty] private string _purchaseDate = string.Empty;
+    [ObservableProperty] private string _registrationInfo = string.Empty;
+    [ObservableProperty] private string _responsibleUserId = string.Empty;
+    [ObservableProperty] private string _status = "active";
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedAssetChanged(AssetDto? value)
+    {
+        if (value is null) return;
+        Name = value.Name;
+        Description = value.Description ?? string.Empty;
+        AssetType = value.AssetType;
+        Identifier = value.Identifier ?? string.Empty;
+        PurchaseDate = value.PurchaseDateUtc?.ToString("O") ?? string.Empty;
+        RegistrationInfo = value.RegistrationInfo ?? string.Empty;
+        ResponsibleUserId = value.ResponsibleUserId ?? string.Empty;
+        Status = value.Status;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var a in await _api.ListAssetsAsync()) Assets.Add(a);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Assets.Clear(); foreach (var a in await _api.ListAssetsAsync()) Assets.Add(a); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
+        DateTimeOffset? purchase = null;
+        if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateAssetAsync(new AssetCreateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == created.Id); StatusMessage = "Bien créé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        if (SelectedAsset is null) { StatusMessage = "Sélectionnez un bien."; return; }
+        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
+        DateTimeOffset? purchase = null;
+        if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
+        var st = string.IsNullOrWhiteSpace(Status) ? SelectedAsset.Status : Status;
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateAssetAsync(SelectedAsset.Id, new AssetUpdateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId, st));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == updated.Id); StatusMessage = "Bien mis à jour.";
+        }
+        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedAsset is null) { StatusMessage = "Sélectionnez un bien."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteAssetAsync(SelectedAsset.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            SelectedAsset = null; Name = Description = AssetType = Identifier = PurchaseDate = RegistrationInfo = ResponsibleUserId = Status = string.Empty;
+            await LoadAsync(); StatusMessage = "Bien supprimé.";
+        }
+        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public AssetsViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -86,11 +658,47 @@ public partial class TrashViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<DocumentDto> Items { get; } = new();
+    [ObservableProperty] private DocumentDto? _selectedItem;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var d in await _api.ListTrashedDocumentsAsync()) Items.Add(d);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Items.Clear(); foreach (var d in await _api.ListTrashedDocumentsAsync()) Items.Add(d); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedItem is null) { StatusMessage = "Sélectionnez un document."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.DeleteDocumentAsync(SelectedItem.Id)) { StatusMessage = "Suppression définitive refusée par le service."; return; }
+            SelectedItem = null;
+            await LoadAsync(); StatusMessage = "Document supprimé définitivement.";
+        }
+        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task PurgeAsync()
+    {
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            if (!await _api.PurgeTrashedDocumentsAsync()) { StatusMessage = "Purge refusée par le service."; return; }
+            await LoadAsync(); StatusMessage = "Corbeille purgée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Purge impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public TrashViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
@@ -98,23 +706,116 @@ public partial class BackupViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     public ObservableCollection<BackupListItem> Backups { get; } = new();
+    [ObservableProperty] private BackupListItem? _selectedBackup;
     [ObservableProperty] private string _passphrase = string.Empty;
+    [ObservableProperty] private string _targetDirectory = string.Empty;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
     [RelayCommand]
     private async Task LoadAsync()
     {
-        foreach (var b in await _api.ListBackupsAsync()) Backups.Add(b);
+        IsBusy = true; StatusMessage = string.Empty;
+        try { Backups.Clear(); foreach (var b in await _api.ListBackupsAsync()) Backups.Add(b); }
+        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
     [RelayCommand]
     private async Task RunAsync()
     {
-        await _api.RunBackupAsync(string.IsNullOrWhiteSpace(Passphrase) ? null : Passphrase);
-        await LoadAsync();
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var res = await _api.RunBackupAsync(string.IsNullOrWhiteSpace(Passphrase) ? null : Passphrase);
+            if (res is null) { StatusMessage = "Sauvegarde refusée par le service."; return; }
+            await LoadAsync(); StatusMessage = "Sauvegarde terminée.";
+        }
+        catch (Exception ex) { StatusMessage = $"Sauvegarde impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
     }
+
+    [RelayCommand]
+    private async Task VerifyAsync()
+    {
+        if (SelectedBackup is null) { StatusMessage = "Sélectionnez une sauvegarde."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var res = await _api.VerifyBackupAsync(new BackupVerifyRequest(SelectedBackup.Id, string.IsNullOrWhiteSpace(Passphrase) ? null : Passphrase));
+            if (res is null) { StatusMessage = "Vérification refusée par le service."; return; }
+            StatusMessage = res.IntegrityOk && res.DecryptionOk ? "Sauvegarde valide." : (res.Detail ?? "Sauvegarde invalide.");
+        }
+        catch (Exception ex) { StatusMessage = $"Vérification impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task RestoreAsync()
+    {
+        if (SelectedBackup is null) { StatusMessage = "Sélectionnez une sauvegarde."; return; }
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var res = await _api.RestoreBackupAsync(new BackupRestoreRequest(SelectedBackup.Id, string.IsNullOrWhiteSpace(Passphrase) ? null : Passphrase, string.IsNullOrWhiteSpace(TargetDirectory) ? null : TargetDirectory));
+            if (res is null) { StatusMessage = "Restauration refusée par le service."; return; }
+            StatusMessage = res.Restored ? $"Restauration préparée : {res.TargetDirectory}" : (res.Detail ?? "Restauration échouée.");
+        }
+        catch (Exception ex) { StatusMessage = $"Restauration impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task PruneAsync()
+    {
+        IsBusy = true; StatusMessage = string.Empty;
+        try
+        {
+            var res = await _api.PruneBackupsAsync();
+            if (res is null) { StatusMessage = "Purge refusée par le service."; return; }
+            await LoadAsync(); StatusMessage = $"{res.DeletedCount} sauvegarde(s) supprimée(s).";
+        }
+        catch (Exception ex) { StatusMessage = $"Purge impossible : {ex.Message}"; }
+        finally { IsBusy = false; }
+    }
+
     public BackupViewModel(CompanyGuardApiClient api) { _api = api; }
 }
 
 public partial class SettingsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    [ObservableProperty] private string _status = "Paramètres";
+    [ObservableProperty] private string _userName = string.Empty;
+    [ObservableProperty] private string _displayName = string.Empty;
+    [ObservableProperty] private string _role = string.Empty;
+    [ObservableProperty] private string _permissions = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        Status = "Chargement…";
+        try
+        {
+            var me = await _api.MeAsync();
+            if (me is null) { Status = "Impossible de charger le profil."; return; }
+            UserName = me.UserName;
+            DisplayName = me.DisplayName;
+            Role = me.Role;
+            Permissions = string.Join(", ", me.Permissions);
+            Status = "Paramètres";
+        }
+        catch (Exception ex)
+        {
+            Status = $"Chargement impossible : {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     public SettingsViewModel(CompanyGuardApiClient api) { _api = api; }
 }

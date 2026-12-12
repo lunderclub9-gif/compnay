@@ -109,5 +109,303 @@ public sealed class CompanyGuardApiClient : IDisposable
         return await resp.Content.ReadFromJsonAsync<BackupRunResponse>(ct);
     }
 
+    public async Task<MeResponse?> MeAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Auth.Me);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<MeResponse>(ct);
+    }
+
+    public async Task<IReadOnlyList<ReminderDto>> ListRemindersAsync(DateTimeOffset? from = null, DateTimeOffset? to = null, CancellationToken ct = default)
+    {
+        var url = ApiRoutes.Reminders.List;
+        var qs = new List<string>();
+        if (from.HasValue) qs.Add("from=" + Uri.EscapeDataString(from.Value.ToString("O")));
+        if (to.HasValue) qs.Add("to=" + Uri.EscapeDataString(to.Value.ToString("O")));
+        if (qs.Count > 0) url += "?" + string.Join("&", qs);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return Array.Empty<ReminderDto>();
+        return await resp.Content.ReadFromJsonAsync<List<ReminderDto>>(ct) ?? new List<ReminderDto>();
+    }
+
+    public async Task<ReminderDto?> CreateReminderAsync(ReminderCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Reminders.Create)
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<ReminderDto?> GetReminderAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Reminders.Get(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<ReminderDto?> UpdateReminderAsync(string id, ReminderUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Reminders.Update(id))
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<bool> DeleteReminderAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Reminders.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<ReminderDto?> CompleteReminderAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Reminders.Complete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<ReminderDto?> SnoozeReminderAsync(string id, SnoozeRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Reminders.Snooze(id))
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<ReminderDto?> PostponeReminderAsync(string id, PostponeRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Reminders.Postpone(id))
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ReminderDto>(ct);
+    }
+
+    public async Task<TaskDto?> CreateTaskAsync(TaskCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Tasks.Create) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<TaskDto>(ct);
+    }
+
+    public async Task<TaskDto?> GetTaskAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Tasks.Get(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<TaskDto>(ct);
+    }
+
+    public async Task<TaskDto?> UpdateTaskAsync(string id, TaskUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Tasks.Update(id)) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<TaskDto>(ct);
+    }
+
+    public async Task<bool> DeleteTaskAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Tasks.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<TaskDto?> CompleteTaskAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Tasks.Complete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<TaskDto>(ct);
+    }
+
+    public async Task<ContractDto?> CreateContractAsync(ContractCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Contracts.Create) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ContractDto>(ct);
+    }
+
+    public async Task<ContractDto?> GetContractAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Contracts.Get(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ContractDto>(ct);
+    }
+
+    public async Task<ContractDto?> UpdateContractAsync(string id, ContractUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Contracts.Update(id)) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ContractDto>(ct);
+    }
+
+    public async Task<bool> DeleteContractAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Contracts.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<ContractDto?> RenewContractAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Contracts.Renew(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<ContractDto>(ct);
+    }
+
+    public async Task<DocumentDto?> CreateDocumentAsync(DocumentCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.Create) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<DocumentDto>(ct);
+    }
+
+    public async Task<DocumentDto?> GetDocumentAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Documents.Get(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<DocumentDto>(ct);
+    }
+
+    public async Task<DocumentDto?> UpdateDocumentAsync(string id, DocumentUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Documents.Update(id)) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<DocumentDto>(ct);
+    }
+
+    public async Task<bool> DeleteDocumentAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Documents.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<bool> TrashDocumentAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.Get(id) + "/trash");
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<bool> PurgeTrashedDocumentsAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Documents.List + "/purge");
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<AssetDto?> CreateAssetAsync(AssetCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Assets.Create) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<AssetDto>(ct);
+    }
+
+    public async Task<AssetDto?> GetAssetAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Assets.Get(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<AssetDto>(ct);
+    }
+
+    public async Task<AssetDto?> UpdateAssetAsync(string id, AssetUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Assets.Update(id)) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<AssetDto>(ct);
+    }
+
+    public async Task<bool> DeleteAssetAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Assets.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<BackupVerifyResponse?> VerifyBackupAsync(BackupVerifyRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Backup.Verify) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<BackupVerifyResponse>(ct);
+    }
+
+    public async Task<BackupRestoreResponse?> RestoreBackupAsync(BackupRestoreRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Backup.Restore) { Content = JsonContent.Create(request) };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<BackupRestoreResponse>(ct);
+    }
+
+    public async Task<BackupPruneResponse?> PruneBackupsAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Backup.Prune);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<BackupPruneResponse>(ct);
+    }
+
     public void Dispose() => _http.Dispose();
 }

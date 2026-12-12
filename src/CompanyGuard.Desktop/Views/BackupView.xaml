@@ -6,21 +6,27 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Margin="0,0,8,8">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
             <TextBlock Text="Sauvegarde" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
             <Button Content="Charger" Command="{Binding LoadCommand}" Margin="12,0,0,0"/>
+            <Button Content="Lancer" Command="{Binding RunCommand}" Margin="12,0,0,0"/>
+            <Button Content="Vérifier" Command="{Binding VerifyCommand}" Margin="12,0,0,0"/>
+            <Button Content="Restaurer" Command="{Binding RestoreCommand}" Margin="12,0,0,0"/>
+            <Button Content="Purger" Command="{Binding PruneCommand}" Margin="12,0,0,0"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Grid.Row="1" Margin="0,0,0,8">
             <TextBox Text="{Binding Passphrase, UpdateSourceTrigger=PropertyChanged}" Width="200" Margin="0,0,8,0"/>
-            <Button Content="Lancer" Command="{Binding RunCommand}"/>
+            <TextBox Text="{Binding TargetDirectory, UpdateSourceTrigger=PropertyChanged}" Width="260" Margin="0,0,8,0"/>
         </StackPanel>
-        <ListBox Grid.Row="2" ItemsSource="{Binding Backups}">
+        <ListBox Grid.Row="2" ItemsSource="{Binding Backups}" SelectedItem="{Binding SelectedBackup, Mode=TwoWay}">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding Id}"/>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+        <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Margin="0,8,0,0" TextWrapping="Wrap"/>
     </Grid>
 </UserControl>

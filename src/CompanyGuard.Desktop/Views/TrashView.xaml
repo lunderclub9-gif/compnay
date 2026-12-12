@@ -5,17 +5,21 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
             <TextBlock Text="Corbeille" FontSize="20" FontWeight="Bold" VerticalAlignment="Center"/>
             <Button Content="Charger" Command="{Binding LoadCommand}" Margin="12,0,0,0"/>
+            <Button Content="Purger" Command="{Binding PurgeCommand}" Margin="12,0,0,0"/>
+            <Button Content="Supprimer définitivement" Command="{Binding DeleteCommand}" Margin="12,0,0,0"/>
         </StackPanel>
-        <ListBox Grid.Row="1" ItemsSource="{Binding Items}">
+        <ListBox Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}">
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <TextBlock Text="{Binding Title}"/>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+        <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Margin="0,8,0,0" TextWrapping="Wrap"/>
     </Grid>
 </UserControl>
