@@ -50,4 +50,51 @@ public static class ApiRoutes
     {
         public const string Query = Prefix + "/calendar";
     }
+
+    public static class Contracts
+    {
+        public const string List = Prefix + "/contracts";
+        public const string Create = Prefix + "/contracts";
+        public static string Get(string id) => Prefix + "/contracts/" + id;
+        public static string Update(string id) => Prefix + "/contracts/" + id;
+        public static string Delete(string id) => Prefix + "/contracts/" + id;
+        public static string Renew(string id) => Prefix + "/contracts/" + id + "/renew";
+    }
+
+    public static class Documents
+    {
+        public const string List = Prefix + "/documents";
+        public const string Create = Prefix + "/documents";
+        public static string Get(string id) => Prefix + "/documents/" + id;
+        public static string Update(string id) => Prefix + "/documents/" + id;
+        public static string Delete(string id) => Prefix + "/documents/" + id;
+        public static string Versions(string id) => Prefix + "/documents/" + id + "/versions";
+        public static string Blob(string id) => Prefix + "/documents/" + id + "/blob";
+    }
+
+    public static class Tasks
+    {
+        public const string List = Prefix + "/tasks";
+        public const string Create = Prefix + "/tasks";
+        public static string Get(string id) => Prefix + "/tasks/" + id;
+        public static string Update(string id) => Prefix + "/tasks/" + id;
+        public static string Delete(string id) => Prefix + "/tasks/" + id;
+        public static string Complete(string id) => Prefix + "/tasks/" + id + "/complete";
+        public static string Reassign(string id) => Prefix + "/tasks/" + id + "/reassign";
+    }
+
+    public static class Assets
+    {
+        public const string List = Prefix + "/assets";
+        public const string Create = Prefix + "/assets";
+        public static string Get(string id) => Prefix + "/assets/" + id;
+        public static string Update(string id) => Prefix + "/assets/" + id;
+        public static string Delete(string id) => Prefix + "/assets/" + id;
+        public static string Maintenance(string id) => Prefix + "/assets/" + id + "/maintenance";
+    }
+
+    public static class Search
+    {
+        public const string Query = Prefix + "/search";
+    }
 }

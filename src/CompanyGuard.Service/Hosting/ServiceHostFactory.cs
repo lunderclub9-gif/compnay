@@ -96,10 +96,11 @@ public static class ServiceHostFactory
 
         // 3. Data encryption key.
         var keyStore = new DataEncryptionKeyStore(options.Paths, options.Protector);
+        byte[] dataKey;
         try
         {
-            var (dataKey, created) = keyStore.LoadOrCreate();
-            CryptographicOperationsZero(dataKey);
+            var (dk, created) = keyStore.LoadOrCreate();
+            dataKey = dk;
             Console.WriteLine(created ? "Clé de données créée." : "Clé de données chargée.");
         }
         catch (Exception exception)
@@ -221,6 +222,13 @@ public static class ServiceHostFactory
         CompanyGuard.Service.Identity.NotificationEndpoints.Map(application, identityStore, accessTokenStore);
         var reminderStore = new CompanyGuard.Service.Scheduling.ReminderStore(factory);
         CompanyGuard.Service.Scheduling.ReminderEndpoints.Map(application, reminderStore, identityStore, accessTokenStore);
+
+        var recordStore = new CompanyGuard.Service.Records.RecordStore(factory);
+        var nonceStore = new CompanyGuard.Service.Security.FileNonceLedgerStore(Path.Combine(options.Paths.Root, "nonce-ledger"));
+        var blobStore = new CompanyGuard.Service.Blobs.BlobStore(options.Paths.BlobDirectory, dataKey, nonceStore);
+        CompanyGuard.Service.Records.RecordEndpoints.Map(application, recordStore, blobStore, identityStore, accessTokenStore, keyStore);
+
+        CryptographicOperationsZero(dataKey);
         state.Detail = $"CA: {rootCertificatePath}";
 
         await application.StartAsync(cancellationToken).ConfigureAwait(false);
