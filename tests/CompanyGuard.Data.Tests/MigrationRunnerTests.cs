@@ -19,12 +19,12 @@ public sealed class MigrationRunnerTests
 
         Assert.Equal(0, result.FromVersion);
         Assert.Equal(MigrationCatalog.LatestVersion, result.ToVersion);
-        Assert.Single(result.Applied);
-        Assert.Equal("0001_core", result.Applied[0]);
+        Assert.Equal(MigrationCatalog.All.Count, result.Applied.Count);
+        Assert.Equal(MigrationCatalog.All.Select(migration => migration.ToString()).ToList(), result.Applied);
         Assert.Null(result.BackupPath);
 
         using var connection = factory.Open();
-        Assert.Equal(1, ScalarInt(connection, "PRAGMA user_version;"));
+        Assert.Equal(MigrationCatalog.LatestVersion, ScalarInt(connection, "PRAGMA user_version;"));
         Assert.Equal("wal", Scalar(connection, "PRAGMA journal_mode;") as string);
         Assert.Equal(1, ScalarInt(connection, "PRAGMA foreign_keys;"));
         foreach (var table in new[] { "app_user", "role", "permission", "role_permission", "recovery_code", "app_setting", "audit_event", "auth_event", "backup_record" })
@@ -46,7 +46,7 @@ public sealed class MigrationRunnerTests
         Assert.Empty(second.Applied);
         Assert.Equal(second.FromVersion, second.ToVersion);
         Assert.Null(second.BackupPath);
-        Assert.Equal(1, runner.ReadSchemaVersion());
+        Assert.Equal(MigrationCatalog.LatestVersion, runner.ReadSchemaVersion());
     }
 
     [Fact]
