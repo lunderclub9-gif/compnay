@@ -97,4 +97,19 @@ public static class ApiRoutes
     {
         public const string Query = Prefix + "/search";
     }
+
+    public static class Backup
+    {
+        public const string Run = Prefix + "/backup/run";
+        public const string List = Prefix + "/backup/list";
+        public const string Verify = Prefix + "/backup/verify";
+        public const string Restore = Prefix + "/backup/restore";
+        public const string Prune = Prefix + "/backup/prune";
+    }
+
+    public static class Sync
+    {
+        public const string Pull = Prefix + "/sync/pull";
+        public const string Push = Prefix + "/sync/push";
+    }
 }

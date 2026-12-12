@@ -14,16 +14,28 @@ public partial class App : Application
         try
         {
             var environment = DesktopEnvironment.FromEnvironment();
-            // The client lives for the whole session; the wizard uses it on every step.
             var setup = SetupClient.Create(environment);
-            var viewModel = new FirstRunWizardViewModel(setup, environment);
-            var window = new FirstRunWizard { DataContext = viewModel };
-            viewModel.CloseRequested += (_, _) => window.Close();
+            var apiClient = new System.Net.Http.HttpClient
+            {
+                BaseAddress = environment.ServiceBaseUri,
+                Timeout = TimeSpan.FromSeconds(30),
+            };
+            var api = new CompanyGuardApiClient(apiClient);
 
-            MainWindow = window;
-            window.Show();
+            var wizardViewModel = new FirstRunWizardViewModel(setup, environment);
+            var wizard = new FirstRunWizard { DataContext = wizardViewModel };
+            wizardViewModel.CloseRequested += (_, _) =>
+            {
+                wizard.Close();
+                var main = new MainWindow { DataContext = new MainViewModel(api) };
+                MainWindow = main;
+                main.Show();
+            };
 
-            await viewModel.InitializeAsync();
+            MainWindow = wizard;
+            wizard.Show();
+
+            await wizardViewModel.InitializeAsync();
         }
         catch (Exception exception)
         {

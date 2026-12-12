@@ -1,0 +1,25 @@
+<Window x:Class="CompanyGuard.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="COMPANY GUARD" Height="720" Width="1200">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Background="#1F2937">
+            <TextBlock Text="COMPANY GUARD" Foreground="White" FontSize="16" FontWeight="Bold" Margin="12"/>
+            <Button Content="Tableau de bord" Command="{Binding NavigateDashboardCommand}" Margin="8,2"/>
+            <Button Content="Rappels" Command="{Binding NavigateRemindersCommand}" Margin="8,2"/>
+            <Button Content="Tâches" Command="{Binding NavigateTasksCommand}" Margin="8,2"/>
+            <Button Content="Contrats" Command="{Binding NavigateContractsCommand}" Margin="8,2"/>
+            <Button Content="Documents" Command="{Binding NavigateDocumentsCommand}" Margin="8,2"/>
+            <Button Content="Biens" Command="{Binding NavigateAssetsCommand}" Margin="8,2"/>
+            <Button Content="Recherche" Command="{Binding NavigateSearchCommand}" Margin="8,2"/>
+            <Button Content="Corbeille" Command="{Binding NavigateTrashCommand}" Margin="8,2"/>
+            <Button Content="Sauvegarde" Command="{Binding NavigateBackupCommand}" Margin="8,2"/>
+            <Button Content="Paramètres" Command="{Binding NavigateSettingsCommand}" Margin="8,2"/>
+        </StackPanel>
+        <ContentControl Grid.Column="1" Content="{Binding CurrentView}"/>
+    </Grid>
+</Window>

@@ -36,6 +36,8 @@ public sealed class GuardPaths
 
     public string BackupDirectory => Path.Combine(Root, "backups");
 
+    public string SecondaryBackupDirectory => Path.Combine(Root, "backups-secondary");
+
     public string ConfigDirectory => Path.Combine(Root, "config");
 
     public string SecretDirectory => Path.Combine(Root, "secrets");
@@ -48,7 +50,7 @@ public sealed class GuardPaths
         foreach (var path in new[]
                  {
                      Root, DatabaseDirectory, BlobDirectory, PkiDirectory,
-                     BackupDirectory, ConfigDirectory, SecretDirectory, LogDirectory,
+                     BackupDirectory, SecondaryBackupDirectory, ConfigDirectory, SecretDirectory, LogDirectory,
                  })
         {
             Directory.CreateDirectory(path);
