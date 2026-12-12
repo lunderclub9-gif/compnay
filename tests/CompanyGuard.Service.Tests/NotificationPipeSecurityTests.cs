@@ -60,7 +60,7 @@ public sealed class WindowsNotificationPipeSecurityTests
     [WindowsOnlyFact]
     public void TheDaclGrantsOnlyTheServiceAccountAndTheIntendedUser()
     {
-        var policy = new NotificationPipePolicy(AclHardener.CurrentAccountName(), CurrentUserSid());
+        var policy = NotificationPipePolicy.ForCurrentProcess(CurrentUserSid());
         var security = NotificationPipeSecurity.CreatePipeSecurity(policy);
         var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>().ToList();
 
@@ -91,7 +91,7 @@ public sealed class WindowsNotificationPipeSecurityTests
     {
         var sid = CurrentUserSid();
         var pipeName = "companyguard.test." + Guid.NewGuid().ToString("N");
-        var policy = new NotificationPipePolicy(AclHardener.CurrentAccountName(), sid);
+        var policy = NotificationPipePolicy.ForCurrentProcess(sid);
 
         await using var server = new NamedPipeNotificationServer(
             pipeName,
@@ -123,9 +123,7 @@ public sealed class WindowsNotificationPipeSecurityTests
 
         // A valid-looking SID that is not the current user: the DACL still lets the current
         // process open the pipe only because the service account is the current account here.
-        var policy = new NotificationPipePolicy(
-            AclHardener.CurrentAccountName(),
-            "S-1-5-21-9999-9999-9999-1001");
+        var policy = NotificationPipePolicy.ForCurrentProcess("S-1-5-21-9999-9999-9999-1001");
 
         await using var server = new NamedPipeNotificationServer(
             pipeName,
@@ -148,7 +146,7 @@ public sealed class WindowsNotificationPipeSecurityTests
     {
         var pipeName = "companyguard.test." + Guid.NewGuid().ToString("N");
         var security = NotificationPipeSecurity.CreatePipeSecurity(
-            new NotificationPipePolicy(AclHardener.CurrentAccountName(), CurrentUserSid()));
+            NotificationPipePolicy.ForCurrentProcess(CurrentUserSid()));
 
         await using var server = NotificationPipeSecurity.CreateServer(pipeName, 1, security);
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);

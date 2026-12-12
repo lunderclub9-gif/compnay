@@ -18,6 +18,18 @@ public sealed class PrivateCertificateAuthority : IDisposable
     private const string ServerMetaFileName = "server.v1.meta.json";
     private const int ReissueBeforeDays = 30;
 
+    /// <summary>
+    /// Windows SChannel cannot use a TLS server certificate whose private key lives only in memory:
+    /// the handshake is aborted and the client sees an empty stream. On Windows the key is therefore
+    /// imported into the machine key store and kept there for the life of the process; the service
+    /// account that imports it is the account that can read it later. Other hosts keep an ephemeral
+    /// key, which leaves no key material on disk.
+    /// </summary>
+    private static X509KeyStorageFlags KeyStorageFlags =>
+        OperatingSystem.IsWindows()
+            ? X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable
+            : X509KeyStorageFlags.EphemeralKeySet;
+
     private readonly GuardPaths _paths;
     private readonly IKeyProtector _protector;
 
@@ -277,7 +289,7 @@ public sealed class PrivateCertificateAuthority : IDisposable
         var pfx = protector.Unprotect(protectedBytes);
         try
         {
-            return X509CertificateLoader.LoadPkcs12(pfx, password: null, X509KeyStorageFlags.EphemeralKeySet);
+            return X509CertificateLoader.LoadPkcs12(pfx, password: null, KeyStorageFlags);
         }
         catch (CryptographicException exception)
         {

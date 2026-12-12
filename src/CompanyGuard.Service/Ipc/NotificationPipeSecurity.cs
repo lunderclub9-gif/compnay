@@ -6,10 +6,16 @@ using CompanyGuard.Contracts;
 namespace CompanyGuard.Service.Ipc;
 
 /// <summary>
-/// Who may use the notification pipe. The service account owns it, one interactive user reads it,
-/// and nobody else is granted access.
+/// Who may use the notification pipe, as SIDs. The service account owns it, one interactive user
+/// reads it, and nobody else is granted access. SIDs are used directly so that no account name has
+/// to be looked up on a domain that may not answer.
 /// </summary>
-public sealed record NotificationPipePolicy(string ServiceAccount, string InteractiveUserSid);
+public sealed record NotificationPipePolicy(string ServiceAccountSid, string InteractiveUserSid)
+{
+    /// <summary>Policy for the current process account and one interactive user.</summary>
+    public static NotificationPipePolicy ForCurrentProcess(string interactiveUserSid) =>
+        new(CurrentProcessSid() ?? string.Empty, interactiveUserSid);
+}
 
 /// <summary>
 /// Windows security for the service-to-notifier pipe (ADR-003, V1.2 §5.2).
@@ -24,11 +30,22 @@ public sealed record NotificationPipePolicy(string ServiceAccount, string Intera
 /// </summary>
 public static class NotificationPipeSecurity
 {
+    /// <summary>The SID of the account running this process, or <c>null</c> off Windows.</summary>
+    public static string? CurrentProcessSid()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        using var identity = WindowsIdentity.GetCurrent();
+        return identity.User?.Value;
+    }
+
     /// <summary>Builds the DACL. Throws on a host that has no Windows security model.</summary>
     public static PipeSecurity CreatePipeSecurity(NotificationPipePolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        ArgumentException.ThrowIfNullOrWhiteSpace(policy.ServiceAccount);
         ArgumentException.ThrowIfNullOrWhiteSpace(policy.InteractiveUserSid);
 
         if (!OperatingSystem.IsWindows())
@@ -44,11 +61,10 @@ public static class NotificationPipeSecurity
             PipeAccessRights.FullControl,
             AccessControlType.Allow));
 
-        var serviceSid = TryResolveSid(policy.ServiceAccount);
-        if (serviceSid is not null)
+        if (!string.IsNullOrWhiteSpace(policy.ServiceAccountSid))
         {
             security.AddAccessRule(new PipeAccessRule(
-                serviceSid,
+                new SecurityIdentifier(policy.ServiceAccountSid),
                 PipeAccessRights.FullControl,
                 AccessControlType.Allow));
         }

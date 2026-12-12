@@ -190,9 +190,7 @@ public static class ServiceHostFactory
                             "Aucun utilisateur de notification n'est configuré (COMPANYGUARD_NOTIFIER_USER_SID). Le canal refuse toutes les connexions."));
                 }
 
-                pipePolicy = new NotificationPipePolicy(
-                    options.ServiceAccount ?? AclHardener.CurrentAccountName(),
-                    options.NotificationPipeUserSid);
+                pipePolicy = NotificationPipePolicy.ForCurrentProcess(options.NotificationPipeUserSid);
             }
 
             pipeServer = new NamedPipeNotificationServer(

@@ -48,8 +48,13 @@ jobs:
               $name = $node.GetAttribute('testName')
               $message = $node.SelectSingleNode('.//t:Message', $ns)
               $text = if ($message -and $message.InnerText) { $message.InnerText } else { 'no message' }
+              $stack = $node.SelectSingleNode('.//t:StackTrace', $ns)
+              if ($stack -and $stack.InnerText) {
+                $frames = ($stack.InnerText -split "`n" | Select-Object -First 4) -join ' <- '
+                $text = "$text || $frames"
+              }
               $text = ($text -replace '\s+', ' ')
-              if ($text.Length -gt 300) { $text = $text.Substring(0, 300) }
+              if ($text.Length -gt 700) { $text = $text.Substring(0, 700) }
               Write-Host "::error title=$name::$name => $text"
             }
           }
