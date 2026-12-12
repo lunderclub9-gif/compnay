@@ -219,6 +219,8 @@ public static class ServiceHostFactory
         CompanyGuard.Service.Identity.AuthEndpoints.Map(application, identityStore, accessTokenStore);
         CompanyGuard.Service.Identity.PairingEndpoints.Map(application, identityStore, accessTokenStore);
         CompanyGuard.Service.Identity.NotificationEndpoints.Map(application, identityStore, accessTokenStore);
+        var reminderStore = new CompanyGuard.Service.Scheduling.ReminderStore(factory);
+        CompanyGuard.Service.Scheduling.ReminderEndpoints.Map(application, reminderStore, identityStore, accessTokenStore);
         state.Detail = $"CA: {rootCertificatePath}";
 
         await application.StartAsync(cancellationToken).ConfigureAwait(false);

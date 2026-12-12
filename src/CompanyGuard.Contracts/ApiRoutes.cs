@@ -32,4 +32,22 @@ public static class ApiRoutes
         public const string List = Prefix + "/notifications";
         public const string Ack = Prefix + "/notifications/ack";
     }
+
+    public static class Reminders
+    {
+        public const string List = Prefix + "/reminders";
+        public const string Create = Prefix + "/reminders";
+        public static string Get(string id) => Prefix + "/reminders/" + id;
+        public static string Update(string id) => Prefix + "/reminders/" + id;
+        public static string Delete(string id) => Prefix + "/reminders/" + id;
+        public static string Complete(string id) => Prefix + "/reminders/" + id + "/complete";
+        public static string Snooze(string id) => Prefix + "/reminders/" + id + "/snooze";
+        public static string Postpone(string id) => Prefix + "/reminders/" + id + "/postpone";
+        public const string Occurrences = Prefix + "/occurrences";
+    }
+
+    public static class Calendar
+    {
+        public const string Query = Prefix + "/calendar";
+    }
 }
