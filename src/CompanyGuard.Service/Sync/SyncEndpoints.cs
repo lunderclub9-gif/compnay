@@ -42,11 +42,31 @@ public static class SyncEndpoints
             using var conn = factory.Open();
             foreach (var op in req.Operations)
             {
-                using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT COALESCE(MAX(change_seq),0)+1 FROM change_log;";
-                var seq = Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
+                if (!string.IsNullOrWhiteSpace(op.IdempotencyKey))
+                {
+                    using var existingCmd = conn.CreateCommand();
+                    existingCmd.CommandText = "SELECT change_seq FROM change_log WHERE idempotency_key=$key LIMIT 1;";
+                    existingCmd.Parameters.AddWithValue("$key", op.IdempotencyKey);
+                    var existingSeq = existingCmd.ExecuteScalar();
+                    if (existingSeq is not null && existingSeq != DBNull.Value)
+                    {
+                        results.Add(new SyncPushResult(op.EntityId, true, op.BaseRevision, Convert.ToInt64(existingSeq, CultureInfo.InvariantCulture), null));
+                        continue;
+                    }
+                }
+
+                var currentRevision = GetRevision(conn, op.EntityType, op.EntityId);
+                if (currentRevision.HasValue && currentRevision.Value != op.BaseRevision)
+                {
+                    results.Add(new SyncPushResult(op.EntityId, false, currentRevision.Value, null, null));
+                    continue;
+                }
+
+                using var seqCmd = conn.CreateCommand();
+                seqCmd.CommandText = "SELECT COALESCE(MAX(change_seq),0)+1 FROM change_log;";
+                var seq = Convert.ToInt64(seqCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
                 using var ins = conn.CreateCommand();
-                ins.CommandText = "INSERT INTO change_log (id, entity_type, entity_id, operation, change_seq, origin_device_id, payload_json, created_at_utc) VALUES ($id,$type,$entity,$op,$seq,$origin,$payload,$created);";
+                ins.CommandText = "INSERT INTO change_log (id, entity_type, entity_id, operation, change_seq, origin_device_id, payload_json, created_at_utc, idempotency_key) VALUES ($id,$type,$entity,$op,$seq,$origin,$payload,$created,$key);";
                 ins.Parameters.AddWithValue("$id", Ids.NewString());
                 ins.Parameters.AddWithValue("$type", op.EntityType);
                 ins.Parameters.AddWithValue("$entity", op.EntityId);
@@ -55,11 +75,31 @@ public static class SyncEndpoints
                 ins.Parameters.AddWithValue("$origin", (object?)v.Value.UserId ?? DBNull.Value);
                 ins.Parameters.AddWithValue("$payload", (object?)op.PayloadJson ?? DBNull.Value);
                 ins.Parameters.AddWithValue("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                ins.Parameters.AddWithValue("$key", (object?)op.IdempotencyKey ?? DBNull.Value);
                 ins.ExecuteNonQuery();
-                results.Add(new SyncPushResult(op.EntityId, true, null, seq, null));
+                results.Add(new SyncPushResult(op.EntityId, true, (currentRevision ?? 0) + 1, seq, null));
             }
             return Results.Ok(new SyncPushResponse(results));
         });
+    }
+
+    private static long? GetRevision(SqliteConnection conn, string entityType, string entityId)
+    {
+        var table = entityType.ToLowerInvariant() switch
+        {
+            "contract" => "contract",
+            "document" => "document",
+            "task" => "task",
+            "asset" => "asset",
+            _ => null,
+        };
+        if (table is null) return null;
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT revision FROM {table} WHERE id=$id;";
+        cmd.Parameters.AddWithValue("$id", entityId);
+        var value = cmd.ExecuteScalar();
+        if (value is null || value == DBNull.Value) return null;
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
     }
 
     private static (string UserId, List<string> Perms)? Auth(HttpContext ctx, AccessTokenStore tokens, IdentityStore identity)
