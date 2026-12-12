@@ -1,7 +1,0 @@
-<UserControl x:Class="CompanyGuard.Desktop.Views.BackupView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Margin="16">
-        <TextBlock Text="Backup" FontSize="20" FontWeight="Bold"/>
-    </Grid>
-</UserControl>

@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <RootNamespace>CompanyGuard.Contracts</RootNamespace>
-    <AssemblyName>CompanyGuard.Contracts</AssemblyName>
-  </PropertyGroup>
-</Project>
