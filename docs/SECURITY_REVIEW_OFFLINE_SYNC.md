@@ -80,8 +80,29 @@ acceptance and performance results are not claimed.
 
 - `CompanyGuardApiClient` gained `PullSyncAsync` and `PushSyncAsync` with the same protocol,
   a device id from login, and one refresh-and-retry on HTTP 401.
-- A durable Windows outbox is not implemented. The desktop reads and writes the local service
-  database, so local work does not depend on the network.
+- A durable Windows outbox now exists in `CompanyGuard.OfflineSync`:
+  - `SyncOutbox` stores pending operations in `%LOCALAPPDATA%\COMPANY GUARD\sync-outbox.json`.
+    Every save writes a temporary file and then replaces the file atomically, so a crash or a
+    power loss leaves a complete file, never a partial one. The file is read on startup, so an
+    entry survives a process restart.
+  - Each entry has a fixed entity id (UUIDv7) and a fixed idempotency key created at enqueue
+    time. The server replay check uses the key, so resending after an unclear outcome applies
+    the change once.
+  - `OfflineSyncService` sends entries oldest first, 100 per batch. It removes an entry only
+    when the server returns `Accepted = true`. Network failure, timeout and 5xx keep the queue
+    and return a non-fatal status message. A conflict or a permanent refusal moves the entry to
+    a dead-letter list after a bounded number of attempts, with its payload kept.
+  - The main window drains the queue at startup and every 2 minutes. The result is shown in the
+    sidebar as French status text; it never opens a dialog and never stops the app.
+  - Wired local write: creating a reminder while the service is unreachable stores the reminder
+    in the outbox and reports that it will sync automatically. The replay uses the same
+    reminder payload as the Android client.
+- The service now writes pushed reminder operations into the `reminder` table through
+  `ReminderStore`, so a replayed offline reminder appears in the Windows list and gets its
+  occurrences. Before this change, a pushed reminder existed only in `change_log`.
+- Limit still open: only reminder creates enqueue automatically. Reminder updates, deletes,
+  tasks, contracts, documents and assets still call the service directly and need it reachable;
+  they are not queued yet.
 
 ## 3. Evidence
 
@@ -89,8 +110,9 @@ acceptance and performance results are not claimed.
 | --- | --- | --- |
 | .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
 | Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
-| .NET tests | 98 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
-| New sync tests | 5 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull) |
+| .NET tests | 107 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| New sync tests | 7 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, reminder materialization, invalid payload) |
+| Windows outbox tests | 7 passed | `OfflineSyncServiceTests` (restart-and-drain, transient retry, exception, replay, dead letter, conflict, invalid operation) |
 | Android unit tests | 9 passed | `./gradlew :app:testDebugUnitTest` |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
 
@@ -103,4 +125,5 @@ acceptance and performance results are not claimed.
 4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
    server settings use the Keystore. This remains a gap.
 5. Performance on a 4 GB / N100 machine: not measured.
-6. Windows offline outbox: not implemented.
+6. Only reminder creates are queued on Windows; other record writes still need the service.
+7. The desktop drain was compiled and unit tested but not run in a WPF window on Windows.

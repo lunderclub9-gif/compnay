@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="../CompanyGuard.Contracts/CompanyGuard.Contracts.csproj" />
     <ProjectReference Include="../CompanyGuard.Domain/CompanyGuard.Domain.csproj" />
+    <ProjectReference Include="../CompanyGuard.OfflineSync/CompanyGuard.OfflineSync.csproj" />
   </ItemGroup>
 </Project>

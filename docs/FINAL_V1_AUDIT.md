@@ -23,8 +23,9 @@ Latest local run (branch `feature/company-guard-offline-sync-hardening`):
 | CompanyGuard.Domain.Tests | 7 | 0 | 0 | 7 |
 | CompanyGuard.Data.Tests | 8 | 0 | 0 | 8 |
 | CompanyGuard.Updater.Tests | 5 | 0 | 0 | 5 |
-| CompanyGuard.Service.Tests | 73 | 0 | 6 | 79 |
-| Total | 98 | 0 | 6 | 104 |
+| CompanyGuard.OfflineSync.Tests | 7 | 0 | 0 | 7 |
+| CompanyGuard.Service.Tests | 75 | 0 | 6 | 81 |
+| Total | 107 | 0 | 6 | 113 |
 
 The six skipped tests are Windows-only tests. They were not run on Linux.
 
@@ -40,7 +41,7 @@ Android debug build (`assembleDebug`): succeeded; APK exists at `android/app/bui
 | Desktop session lifecycle | PARTIAL | Refresh/logout methods added to API client; idle auto-lock NOT RUN. |
 | Backup restore | IMPLEMENTED (staging + safety backup + audit) | Safety backup of current DB and audit_event added. |
 | Backup engine | IMPLEMENTED; restore prepares staging. |
-| Sync baseline | IMPLEMENTED: pull/push, permissions, per-entity revisions, tombstones, revocation. Android outbox. Windows client methods only. |
+| Sync baseline | IMPLEMENTED: pull/push, permissions, per-entity revisions, tombstones, revocation. Android outbox. Windows durable outbox (reminder creates wired). |
 | WPF application | IMPLEMENTED screens; GUI acceptance NOT RUN. |
 | Android application | PARTIAL; APK builds. Configurable server endpoint, hardened auth, offline outbox and conflict handling implemented. |
 | Windows acceptance tests | NOT RUN. |
@@ -58,6 +59,6 @@ D1, D3, D4, D5, D6, D7 respected. D2 remains pending.
 3. No N100 / 4 GB test machine.  
 4. Production signing key unavailable.  
 5. D2 pending owner approval.  
-6. Windows offline outbox not implemented; Android Room database is not encrypted at rest.  
+6. Windows outbox queues reminder creates only; the Android Room database is not encrypted at rest.  
 
 See `docs/SECURITY_REVIEW_OFFLINE_SYNC.md` for the verified findings and fixes.

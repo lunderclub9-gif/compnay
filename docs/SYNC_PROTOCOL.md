@@ -21,6 +21,19 @@
 6. Repeat until nothing is pending. No polling: WorkManager runs the sync every 15 minutes,
    after login, and when the device regains network.
 
+## Windows durable outbox
+
+- The desktop app keeps pending local changes in a JSON file written with an atomic replace:
+  `%LOCALAPPDATA%\COMPANY GUARD\sync-outbox.json`.
+- Each entry has a UUIDv7 entity id and an idempotency key created once. The key never changes
+  across retries or restarts, so the server applies the change once.
+- The drain runs at startup and every 2 minutes. It sends oldest first, 100 per batch, and
+  removes an entry only after `Accepted = true`.
+- Network failure, timeout and 5xx keep every entry and show a French status text. Conflicts and
+  permanent refusals move to a dead-letter list with the payload kept.
+- Only reminder creation enqueues automatically today. Other writes still call the service
+  directly.
+
 ## Operations
 
 - `create`, `update`, `delete` for `reminder`, `task`, `contract`, `document`, `asset`.

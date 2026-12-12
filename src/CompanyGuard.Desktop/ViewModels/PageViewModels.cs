@@ -50,6 +50,7 @@ public partial class DashboardViewModel : ObservableObject
 public partial class RemindersViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<ReminderDto> Reminders { get; } = new();
     [ObservableProperty] private ReminderDto? _selectedReminder;
     [ObservableProperty] private string _title = string.Empty;
@@ -110,7 +111,35 @@ public partial class RemindersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Création impossible : {ex.Message}";
+            // The service is unreachable: keep the new reminder in the durable outbox instead of
+            // losing it. It is replayed exactly once when the server answers again.
+            if (_sync is null)
+            {
+                StatusMessage = $"Création impossible : {ex.Message}";
+            }
+            else
+            {
+                try
+                {
+                    var payload = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        title = Title,
+                        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+                        category = string.IsNullOrWhiteSpace(Category) ? null : Category,
+                        priority,
+                        dueAtUtc = dueAt.ToString("O"),
+                        recurrenceRule = string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule,
+                        assignedUserId = string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId,
+                        completed = false,
+                    });
+                    await _sync.EnqueueAndSyncAsync("reminder", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), "create", payload, 0);
+                    StatusMessage = "Serveur injoignable. Le rappel est enregistré localement et sera synchronisé automatiquement.";
+                }
+                catch (Exception queueException)
+                {
+                    StatusMessage = $"Création impossible : {ex.Message} (journal local : {queueException.Message})";
+                }
+            }
         }
         finally
         {
@@ -238,7 +267,11 @@ public partial class RemindersViewModel : ObservableObject
         AssignedUserId = string.Empty;
     }
 
-    public RemindersViewModel(CompanyGuardApiClient api) { _api = api; }
+    public RemindersViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class TasksViewModel : ObservableObject

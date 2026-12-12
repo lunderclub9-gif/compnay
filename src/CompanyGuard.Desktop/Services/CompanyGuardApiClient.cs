@@ -3,10 +3,11 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using CompanyGuard.Contracts;
+using CompanyGuard.OfflineSync;
 
 namespace CompanyGuard.Desktop.Services;
 
-public sealed class CompanyGuardApiClient : IDisposable
+public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
 {
     private readonly HttpClient _http;
     private string? _token;
@@ -138,6 +139,10 @@ public sealed class CompanyGuardApiClient : IDisposable
             return await resp.Content.ReadFromJsonAsync<SyncPushResponse>(ct);
         }
     }
+
+    /// <summary>Push channel used by the durable offline outbox.</summary>
+    public Task<SyncPushResponse?> PushAsync(IReadOnlyList<SyncPushOperation> operations, CancellationToken cancellationToken = default)
+        => PushSyncAsync(operations, cancellationToken);
 
     public async Task<IReadOnlyList<ContractDto>> ListContractsAsync(CancellationToken ct = default)
     {
