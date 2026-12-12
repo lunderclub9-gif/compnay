@@ -177,10 +177,29 @@ public static class ServiceHostFactory
         if (options.EnableNotificationPipe)
         {
             var logger = application.Services.GetRequiredService<ILoggerFactory>().CreateLogger<NamedPipeNotificationServer>();
+
+            // Fail closed: on Windows a pipe without a policy would accept any local account.
+            NotificationPipePolicy? pipePolicy = null;
+            if (OperatingSystem.IsWindows())
+            {
+                if (string.IsNullOrWhiteSpace(options.NotificationPipeUserSid))
+                {
+                    throw new ServiceStartupException(
+                        "canal de notification",
+                        new InvalidOperationException(
+                            "Aucun utilisateur de notification n'est configuré (COMPANYGUARD_NOTIFIER_USER_SID). Le canal refuse toutes les connexions."));
+                }
+
+                pipePolicy = new NotificationPipePolicy(
+                    options.ServiceAccount ?? AclHardener.CurrentAccountName(),
+                    options.NotificationPipeUserSid);
+            }
+
             pipeServer = new NamedPipeNotificationServer(
                 options.NotificationPipeName,
                 _ => Task.FromResult(false),
-                logger);
+                logger,
+                pipePolicy);
             pipeServer.Start();
             if (!pipeServer.IsRunning)
             {

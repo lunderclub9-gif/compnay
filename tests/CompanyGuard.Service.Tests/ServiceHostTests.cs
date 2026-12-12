@@ -128,8 +128,16 @@ public sealed class ServiceHostTests
             NotificationPipeName = "companyguard.test." + Guid.NewGuid().ToString("N"),
             DnsNames = ["localhost"],
             IpAddresses = [IPAddress.Loopback],
+            // The pipe is fail-closed on Windows: a real host must name the user it serves.
+            NotificationPipeUserSid = CurrentUserSid(),
+            ServiceAccount = OperatingSystem.IsWindows() ? AclHardener.CurrentAccountName() : null,
         };
     }
+
+    private static string? CurrentUserSid() =>
+        OperatingSystem.IsWindows()
+            ? System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value
+            : null;
 
     private static string SingleAddress(ServiceRuntime runtime)
     {

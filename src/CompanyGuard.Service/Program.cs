@@ -67,6 +67,9 @@ var loopbackPort = int.TryParse(
     CultureInfo.InvariantCulture,
     out var configuredPort) ? configuredPort : 7443;
 
+// The interactive user that may receive notifications. Without it the pipe refuses everything.
+var notificationUserSid = Environment.GetEnvironmentVariable("COMPANYGUARD_NOTIFIER_USER_SID");
+
 var options = new ServiceHostOptions
 {
     Paths = paths,
@@ -74,6 +77,8 @@ var options = new ServiceHostOptions
     LoopbackPort = loopbackPort,
     DnsNames = ["localhost", Environment.MachineName.ToLowerInvariant()],
     IpAddresses = [IPAddress.Loopback],
+    NotificationPipeUserSid = notificationUserSid,
+    ServiceAccount = OperatingSystem.IsWindows() ? AclHardener.CurrentAccountName() : null,
 };
 
 try

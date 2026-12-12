@@ -24,6 +24,16 @@ public sealed record ServiceHostOptions
 
     public string NotificationPipeName { get; init; } = "companyguard.notify.m1";
 
+    /// <summary>
+    /// SID of the interactive user allowed to receive notifications (the notifier's account). When
+    /// set, the pipe carries a DACL and every connection is checked against this SID. Production
+    /// must set it; without it the pipe refuses every connection on Windows.
+    /// </summary>
+    public string? NotificationPipeUserSid { get; init; }
+
+    /// <summary>Account the service runs as. Used for the pipe DACL and the data directory ACLs.</summary>
+    public string? ServiceAccount { get; init; }
+
     public string[] Args { get; init; } = [];
 }
 

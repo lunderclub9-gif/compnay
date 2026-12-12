@@ -23,9 +23,30 @@ public static class AclHardener
             return false;
         }
 
-        foreach (var directory in new[] { paths.Root, paths.DatabaseDirectory, paths.SecretDirectory, paths.PkiDirectory, paths.BackupDirectory })
+        // The service account owns every directory it needs, and nothing more. Protected key
+        // material gets full control because the DEK and the CA private key live there; the other
+        // directories only need modify. Local administrators keep full control for maintenance and
+        // recovery. No other identity keeps access, because inherited permissions are removed first.
+        var directories = new (string Path, string Rights)[]
         {
-            if (!RunIcacls(directory, serviceAccount))
+            (paths.Root, "M"),
+            (paths.DatabaseDirectory, "M"),
+            (paths.ConfigDirectory, "M"),
+            (paths.LogDirectory, "M"),
+            (paths.BlobDirectory, "M"),
+            (paths.BackupDirectory, "M"),
+            (paths.SecretDirectory, "F"),
+            (paths.PkiDirectory, "F"),
+        };
+
+        foreach (var (directory, rights) in directories)
+        {
+            if (!Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            if (!RunIcacls(directory, serviceAccount, rights))
             {
                 return false;
             }
@@ -46,9 +67,17 @@ public static class AclHardener
         return identity.Name;
     }
 
-    private static bool RunIcacls(string directory, string serviceAccount)
+    private static bool RunIcacls(string directory, string serviceAccount, string serviceRights)
     {
-        var arguments = new List<string> { directory, "/inheritance:r", "/grant:r", $"{serviceAccount}:(OI)(CI)F", "/grant:r", "BUILTIN\\Administrators:(OI)(CI)F" };
+        var arguments = new List<string>
+        {
+            directory,
+            "/inheritance:r",
+            "/grant:r",
+            $"{serviceAccount}:(OI)(CI){serviceRights}",
+            "/grant:r",
+            "BUILTIN\\Administrators:(OI)(CI)F",
+        };
         var startInfo = new ProcessStartInfo("icacls")
         {
             RedirectStandardOutput = true,
