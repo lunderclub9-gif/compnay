@@ -14,5 +14,6 @@ When available: Kotlin, Jetpack Compose, Room, Android Keystore. Build with Grad
 5. For release: `./gradlew :app:assembleRelease` then sign with `apksigner` v2/v3 using the owner's keystore.
 
 ## Source layout
-- `android/app/src/main/java/com/companyguard/app/` — Kotlin sources (Compose UI, ViewModels, Room data, Retrofit API, WorkManager sync/notifications).
+- `android/app/src/main/java/com/companyguard/app/` — Kotlin sources. Current state is a minimal Compose skeleton (login/dashboard placeholders). ViewModels, Room data, Retrofit API, WorkManager sync and notifications are not yet implemented.
 - Minimum SDK 26 (Android 8.0). Target SDK 34.
+- Compose uses the Kotlin 2.0 Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`), not `kotlinCompilerExtensionVersion`.
