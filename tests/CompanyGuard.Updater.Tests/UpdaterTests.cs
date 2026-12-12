@@ -94,7 +94,7 @@ public sealed class UpdaterTests
         });
 
         Assert.False(result.Applied);
-        Assert.Equal(1, result.FilesRolledBack);
+        Assert.Equal(2, result.FilesRolledBack);
         Assert.Equal("v1", File.ReadAllText(Path.Combine(target, "app.dll")));
         Assert.False(File.Exists(Path.Combine(target, "second.dll")));
     }
