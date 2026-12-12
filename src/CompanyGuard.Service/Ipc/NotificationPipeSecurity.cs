@@ -14,7 +14,7 @@ public sealed record NotificationPipePolicy(string ServiceAccountSid, string Int
 {
     /// <summary>Policy for the current process account and one interactive user.</summary>
     public static NotificationPipePolicy ForCurrentProcess(string interactiveUserSid) =>
-        new(CurrentProcessSid() ?? string.Empty, interactiveUserSid);
+        new(NotificationPipeSecurity.CurrentProcessSid() ?? string.Empty, interactiveUserSid);
 }
 
 /// <summary>
