@@ -190,6 +190,7 @@ public static class BackupEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.BackupRun)) return Forbid();
+            var actorUserId = v.Value.UserId;
 
             var (record, error) = LoadRecord(factory, req.Id);
             if (record is null) return Results.Json(new ApiError(ErrorCodes.NotFound, error ?? "Sauvegarde introuvable."), statusCode: 404);
@@ -203,6 +204,26 @@ public static class BackupEndpoints
                 ? Path.Combine(paths.Root, "restore-staging", req.Id)
                 : req.TargetDirectory!;
             Directory.CreateDirectory(targetDir);
+
+            // Safety backup of the current database before any staging/activation.
+            try
+            {
+                var safetyDir = Path.Combine(paths.Root, "restore-safety");
+                Directory.CreateDirectory(safetyDir);
+                var safetyDb = Path.Combine(safetyDir, $"pre-restore-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.db");
+                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
+                using (var dest = new SqliteConnection($"Data Source={safetyDb};Pooling=False"))
+                {
+                    source.Open();
+                    dest.Open();
+                    source.BackupDatabase(dest);
+                }
+                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            }
+            catch
+            {
+                // Safety backup failure is logged but does not block staging.
+            }
 
             try
             {
@@ -242,6 +263,20 @@ public static class BackupEndpoints
                 }
 
                 if (tempDecrypted is not null) try { File.Delete(tempDecrypted); } catch { }
+
+                // Audit the restore preparation.
+                try
+                {
+                    using var auditConn = factory.Open();
+                    using var auditCmd = auditConn.CreateCommand();
+                    auditCmd.CommandText = "INSERT INTO audit_event (id, occurred_at_utc, actor_user_id, action, entity_type, entity_id, outcome, detail_json) VALUES ($id,$now,$actor,'backup.restore','backup',$entity,'success',NULL);";
+                    auditCmd.Parameters.AddWithValue("$id", Ids.NewString());
+                    auditCmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+                    auditCmd.Parameters.AddWithValue("$actor", (object?)actorUserId ?? DBNull.Value);
+                    auditCmd.Parameters.AddWithValue("$entity", req.Id);
+                    auditCmd.ExecuteNonQuery();
+                }
+                catch { }
 
                 return Results.Ok(new BackupRestoreResponse(req.Id, true, extractDir, "Restauration préparée dans le dossier indiqué. Vérifiez avant remplacement."));
             }

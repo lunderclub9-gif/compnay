@@ -16,6 +16,15 @@ data class LoginResponse(
     @SerializedName("role") val role: String
 )
 
+data class RefreshRequest(val refreshToken: String)
+
+data class RefreshResponse(
+    @SerializedName("accessToken") val accessToken: String,
+    @SerializedName("refreshToken") val refreshToken: String
+)
+
+data class LogoutRequest(val refreshToken: String)
+
 data class ReminderDto(
     val id: String,
     val title: String,

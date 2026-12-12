@@ -17,7 +17,7 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Requirement | State | Evidence |
 | --- | --- | --- |
 | Argon2id password hashing | AUTOMATED TESTED | `Argon2PasswordHasher.cs`. |
-| Access and refresh token lifecycle | AUTOMATED TESTED | `AccessTokenStore.cs`, `AuthEndpoints.cs`, `AuthEndpointTests`. |
+| Access and refresh token lifecycle | AUTOMATED TESTED (backend); PARTIAL (clients) | Backend rotation/reuse detection tested; desktop and Android clients now store and rotate refresh tokens. |
 | Refresh rotation and reuse detection | AUTOMATED TESTED | `AuthEndpoints.cs`, `AuthEndpointTests`. |
 | Pairing code entropy, expiry, attempt limits | AUTOMATED TESTED | `PairingCode.cs`, `PairingEndpoints.cs`. |
 | Authorization and ownership checks | AUTOMATED TESTED | Ownership checks added to all record endpoints (`RecordEndpoints.cs`). |

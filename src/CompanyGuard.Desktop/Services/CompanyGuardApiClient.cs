@@ -10,6 +10,7 @@ public sealed class CompanyGuardApiClient : IDisposable
 {
     private readonly HttpClient _http;
     private string? _token;
+    private string? _refreshToken;
 
     public CompanyGuardApiClient(HttpClient http)
     {
@@ -18,7 +19,11 @@ public sealed class CompanyGuardApiClient : IDisposable
 
     public void SetToken(string? token) => _token = token;
 
+    public void SetRefreshToken(string? token) => _refreshToken = token;
+
     public string? Token => _token;
+
+    public string? RefreshToken => _refreshToken;
 
     private void AddAuth(HttpRequestMessage req)
     {
@@ -31,8 +36,49 @@ public sealed class CompanyGuardApiClient : IDisposable
         var resp = await _http.PostAsJsonAsync(ApiRoutes.Auth.Login, new LoginRequest(userName, password), ct);
         if (!resp.IsSuccessStatusCode) return null;
         var login = await resp.Content.ReadFromJsonAsync<LoginResponse>(ct);
-        if (login is not null) _token = login.AccessToken;
+        if (login is not null)
+        {
+            _token = login.AccessToken;
+            _refreshToken = login.RefreshToken;
+        }
         return login;
+    }
+
+    public async Task<RefreshResponse?> RefreshAsync(CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(_refreshToken)) return null;
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Auth.Refresh)
+        {
+            Content = JsonContent.Create(new RefreshRequest(_refreshToken)),
+        };
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        var refresh = await resp.Content.ReadFromJsonAsync<RefreshResponse>(ct);
+        if (refresh is not null)
+        {
+            _token = refresh.AccessToken;
+            _refreshToken = refresh.RefreshToken;
+        }
+        return refresh;
+    }
+
+    public async Task<bool> LogoutAsync(CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(_refreshToken))
+        {
+            _token = null;
+            _refreshToken = null;
+            return true;
+        }
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Auth.Logout)
+        {
+            Content = JsonContent.Create(new LogoutRequest(_refreshToken)),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        _token = null;
+        _refreshToken = null;
+        return resp.IsSuccessStatusCode;
     }
 
     public async Task<IReadOnlyList<ContractDto>> ListContractsAsync(CancellationToken ct = default)

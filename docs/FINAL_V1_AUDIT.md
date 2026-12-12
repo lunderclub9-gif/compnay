@@ -2,7 +2,7 @@
 
 Date: 12 December 2026  
 Branch: `feature/company-guard-v1-complete`  
-Verified commit: `74e96a9` plus local completion changes
+Verified commit: `9693a7e` plus local completion changes (session refresh, backup safety, Android refresh token)
 
 ## 1. Git topology
 
@@ -37,6 +37,8 @@ Android debug build (`assembleDebug`): succeeded; APK exists at `android/app/bui
 | --- | --- |
 | Backend records, documents, tasks, assets | IMPLEMENTED; ownership checks added. |
 | Document upload/download/restore | AUTOMATED TESTED (backend); streaming client added. |
+| Desktop session lifecycle | PARTIAL | Refresh/logout methods added to API client; idle auto-lock NOT RUN. |
+| Backup restore | IMPLEMENTED (staging + safety backup + audit) | Safety backup of current DB and audit_event added. |
 | Backup engine | IMPLEMENTED; restore prepares staging. |
 | Sync baseline | IMPLEMENTED (endpoints). |
 | WPF application | IMPLEMENTED screens; GUI acceptance NOT RUN. |
