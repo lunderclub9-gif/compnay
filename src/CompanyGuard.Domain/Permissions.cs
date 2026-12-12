@@ -34,6 +34,7 @@ public static class Permissions
     public const string DevicePairOther = "device.pair.other";
     public const string DeviceRevoke = "device.revoke";
     public const string BackupRun = "backup.run";
+    public const string BackupRead = "backup.read";
     public const string BackupRestore = "backup.restore";
     public const string AuditRead = "audit.read";
     public const string SettingsWrite = "settings.write";
@@ -49,6 +50,6 @@ public static class Permissions
         AssetRead, AssetManage,
         UserRead, UserManage, RoleManage,
         DeviceRead, DevicePairOwn, DevicePairOther, DeviceRevoke,
-        BackupRun, BackupRestore, AuditRead, SettingsWrite, SecurityManage,
+        BackupRun, BackupRead, BackupRestore, AuditRead, SettingsWrite, SecurityManage,
     ];
 }

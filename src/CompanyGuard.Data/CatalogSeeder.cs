@@ -106,6 +106,7 @@ public static class CatalogSeeder
         [Permissions.DevicePairOther] = "Associer le téléphone d'un autre utilisateur",
         [Permissions.DeviceRevoke] = "Révoquer un appareil",
         [Permissions.BackupRun] = "Lancer une sauvegarde",
+        [Permissions.BackupRead] = "Consulter les sauvegardes",
         [Permissions.BackupRestore] = "Restaurer une sauvegarde",
         [Permissions.AuditRead] = "Consulter le journal d'audit",
         [Permissions.SettingsWrite] = "Modifier les paramètres",
