@@ -106,7 +106,15 @@ Workflow `.github/workflows/ci.yml`:
   and stack.
 - **Linux — service, data and contracts**: restore, build and test `CompanyGuard.CrossPlatform.slnx`.
 
-Result of the run on the head commit of this report: see section 7.
+Results read from the runs of this branch:
+
+| Job | Commit | Result | Tests |
+|---|---|---|---|
+| Windows — full solution | `25c50ff` | success | 93 passed, 0 failed, 0 skipped |
+| Linux — service, data and contracts | `25c50ff` | success | 87 passed, 0 failed, 6 skipped (Windows-only) |
+
+The Windows job builds the desktop and the notifier, and it runs the six Windows-only checks that
+the Linux job skips. The only commit after `25c50ff` is this report, which changes Markdown only.
 
 ## 7. Remaining work before M1 can be reviewed as complete
 
