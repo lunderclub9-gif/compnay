@@ -167,6 +167,50 @@ public sealed class SyncEndpointTests
         Assert.False(string.IsNullOrWhiteSpace(body.Results[0].Error));
     }
 
+    [Fact]
+    public async Task PushedReminderIsWrittenToTheBusinessTable()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        const string reminderId = "0193f0a0-0000-7000-8000-000000000001";
+        var payload = "{\"title\":\"Rappel hors ligne\",\"dueAtUtc\":\"2026-12-20T09:00:00+01:00\",\"priority\":0,\"completed\":false}";
+        var op = new SyncPushOperation("reminder", reminderId, "create", payload, 0, "idem-reminder");
+        using var push = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { op })) };
+        push.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var pushResp = await fixture.Client.SendAsync(push);
+        pushResp.EnsureSuccessStatusCode();
+        var pushed = await pushResp.Content.ReadFromJsonAsync<SyncPushResponse>();
+        Assert.True(pushed!.Results[0].Accepted);
+
+        using var listReq = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Reminders.List));
+        listReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var listResp = await fixture.Client.SendAsync(listReq);
+        listResp.EnsureSuccessStatusCode();
+        var reminders = await listResp.Content.ReadFromJsonAsync<List<ReminderDto>>();
+        Assert.Contains(reminders!, reminder => reminder.Id == reminderId && reminder.Title == "Rappel hors ligne");
+    }
+
+    [Fact]
+    public async Task InvalidReminderPayloadIsRejectedWithoutChange()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        var op = new SyncPushOperation("reminder", "bad-1", "create", "{\"dueAtUtc\":\"2026-12-20T09:00:00Z\"}", 0, "idem-bad");
+        using var push = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { op })) };
+        push.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var pushResp = await fixture.Client.SendAsync(push);
+        pushResp.EnsureSuccessStatusCode();
+        var body = await pushResp.Content.ReadFromJsonAsync<SyncPushResponse>();
+        Assert.False(body!.Results[0].Accepted);
+        Assert.Equal("Charge utile du rappel invalide.", body.Results[0].Error);
+    }
+
     private static async Task<LoginResponse> CreateAdminAndLoginAsync(ServiceFixture fixture)
     {
         var token = fixture.TokenStore.Read().Token;

@@ -227,7 +227,7 @@ public static class ServiceHostFactory
         var nonceStore = new CompanyGuard.Service.Security.FileNonceLedgerStore(Path.Combine(options.Paths.Root, "nonce-ledger"));
         var blobStore = new CompanyGuard.Service.Blobs.BlobStore(options.Paths.BlobDirectory, dataKey, nonceStore);
         CompanyGuard.Service.Records.RecordEndpoints.Map(application, recordStore, blobStore, identityStore, accessTokenStore, keyStore);
-        CompanyGuard.Service.Sync.SyncEndpoints.Map(application, factory, identityStore, accessTokenStore);
+        CompanyGuard.Service.Sync.SyncEndpoints.Map(application, factory, identityStore, accessTokenStore, reminderStore);
         CompanyGuard.Service.Backup.BackupEndpoints.Map(application, factory, options.Paths, identityStore, accessTokenStore);
 
         CryptographicOperationsZero(dataKey);
