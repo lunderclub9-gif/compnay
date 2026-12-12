@@ -113,6 +113,8 @@ public static class BackupEndpoints
 
         group.MapGet("/backup/list", (HttpContext ctx) =>
         {
+            try
+            {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.BackupRead)) return Forbid();
 
@@ -134,6 +136,11 @@ public static class BackupEndpoints
                     r.GetString(7)));
             }
             return Results.Ok(list);
+            }
+            catch (Exception ex)
+            {
+                return Results.Text(ex.ToString(), statusCode: 500);
+            }
         });
 
         group.MapPost("/backup/verify", (HttpContext ctx, BackupVerifyRequest req) =>
