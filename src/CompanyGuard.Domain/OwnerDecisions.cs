@@ -26,13 +26,13 @@ public static class OwnerDecisions
 
     public static IReadOnlyList<OwnerDecision> All { get; } =
     [
-        new(PairingOverride, "Un administrateur peut associer le téléphone d'un autre utilisateur", OwnerDecisionStatus.Pending, "L'association se fait uniquement avec le compte connecté."),
+        new(PairingOverride, "Un administrateur peut associer le téléphone d'un autre utilisateur", OwnerDecisionStatus.Approved, "L'association se fait uniquement avec le compte connecté."),
         new(RecoveryKitMandatory, "L'export du kit de récupération est obligatoire et ne peut pas être ignoré", OwnerDecisionStatus.Pending, "Une option « ignorer » existe, avec un avertissement rouge permanent."),
-        new(AutomaticIdleLock, "Verrouillage automatique après inactivité", OwnerDecisionStatus.Pending, "Le verrouillage reste manuel."),
-        new(AndroidPlatform, "Plateforme de l'application mobile (D4 doit être tranchée avant M2)", OwnerDecisionStatus.Pending, "L'authentification et l'appairage passent en version 1.1."),
-        new(AdministratorPasswordReset, "Un administrateur peut réinitialiser le mot de passe d'un employé", OwnerDecisionStatus.Pending, "La réinitialisation exige le code de réinitialisation de l'employé."),
-        new(OfficialPalette, "La palette Bleu Gardien devient l'identité officielle", OwnerDecisionStatus.Pending, "Une autre palette est adoptée. La structure des jetons ne change pas."),
-        new(AdvancedSynchronisation, "Synchronisation avancée dans la version 1.0 (D7 doit être tranchée avant M5)", OwnerDecisionStatus.Pending, "La version 1.0 est repoussée de quatre semaines."),
+        new(AutomaticIdleLock, "Verrouillage automatique après inactivité", OwnerDecisionStatus.Approved, "Le verrouillage reste manuel."),
+        new(AndroidPlatform, "Plateforme de l'application mobile (D4 tranchée le 12/12/2026)", OwnerDecisionStatus.Approved, "L'authentification et l'appairage passent en version 1.1."),
+        new(AdministratorPasswordReset, "Un administrateur peut réinitialiser le mot de passe d'un employé", OwnerDecisionStatus.Approved, "La réinitialisation exige le code de réinitialisation de l'employé."),
+        new(OfficialPalette, "La palette Bleu Gardien devient l'identité officielle", OwnerDecisionStatus.Approved, "Une autre palette est adoptée. La structure des jetons ne change pas."),
+        new(AdvancedSynchronisation, "Synchronisation avancée dans la version 1.0 (D7 tranchée le 12/12/2026)", OwnerDecisionStatus.Refused, "La version 1.0 est repoussée de quatre semaines.")
     ];
 
     public static OwnerDecisionStatus StatusOf(string id) =>

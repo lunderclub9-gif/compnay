@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using CompanyGuard.Contracts;
 using CompanyGuard.Service.Hosting;
+using CompanyGuard.Service.Identity;
 using CompanyGuard.Service.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,7 +20,7 @@ namespace CompanyGuard.Service.Setup;
 /// </summary>
 public static class SetupEndpoints
 {
-    public static void Map(IEndpointRouteBuilder endpoints, StartupState state, FirstRunTokenStore tokens, RecoveryKitService kits)
+    public static void Map(IEndpointRouteBuilder endpoints, StartupState state, FirstRunTokenStore tokens, RecoveryKitService kits, IdentityStore? identity = null)
     {
         var group = endpoints.MapGroup(SetupRoutes.Prefix);
 
@@ -98,6 +99,24 @@ public static class SetupEndpoints
                 CryptographicOperations.ZeroMemory(kitBytes);
             }
         });
+
+        if (identity is not null)
+        {
+            group.MapPost("/admin", (HttpContext context, AdminAccountCreateRequest request) =>
+            {
+                if (!tokens.IsValid(context.Request.Headers[SetupHeaders.FirstRunToken]))
+                {
+                    return Results.Json(new ApiError(ErrorCodes.Forbidden, "Le jeton de première installation est absent ou expiré."), statusCode: StatusCodes.Status403Forbidden);
+                }
+                if (string.IsNullOrWhiteSpace(request.UserName) || string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+                {
+                    return Results.Json(new ApiError(ErrorCodes.Validation, "Identifiant et mot de passe (8 caractères min.) obligatoires."), statusCode: 400);
+                }
+                var hash = Argon2PasswordHasher.Hash(request.Password);
+                var user = identity.CreateUser(request.UserName, request.DisplayName ?? request.UserName, hash, "role-administrator");
+                return Results.Ok(new AdminAccountCreateResponse(user.Id, user.UserName));
+            });
+        }
     }
 
     private static bool TryDecodeKit(string? base64, out byte[] bytes, out string error)

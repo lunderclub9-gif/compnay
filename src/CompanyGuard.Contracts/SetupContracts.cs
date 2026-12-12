@@ -22,6 +22,12 @@ public sealed record RecoveryKitVerifyRequest(string KitBase64, string Passphras
 
 public sealed record RecoveryKitVerifyResponse(bool Valid, string? KitId, string? CreatedAtUtc, string? Error);
 
+/// <summary>Request to create the administrator account during first-run setup.</summary>
+public sealed record AdminAccountCreateRequest(string UserName, string? DisplayName, string Password);
+
+/// <summary>Answer to administrator account creation.</summary>
+public sealed record AdminAccountCreateResponse(string UserId, string UserName);
+
 /// <summary>Bounds that keep a hostile request from turning into a memory or CPU cost.</summary>
 public static class RecoveryKitLimits
 {

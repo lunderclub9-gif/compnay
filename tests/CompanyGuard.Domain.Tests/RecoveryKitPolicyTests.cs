@@ -6,14 +6,17 @@ namespace CompanyGuard.Domain.Tests;
 public sealed class OwnerDecisionRegisterTests
 {
     [Fact]
-    public void EveryOwnerDecisionIsStillPending()
+    public void TheOwnerDecisionRegisterHasSevenEntriesWithTheDecisionsMadeOn20261212()
     {
         Assert.Equal(7, OwnerDecisions.All.Count);
 
-        foreach (var decision in OwnerDecisions.All)
-        {
-            Assert.Equal(OwnerDecisionStatus.Pending, decision.Status);
-        }
+        Assert.Equal(OwnerDecisionStatus.Approved, OwnerDecisions.StatusOf(OwnerDecisions.PairingOverride));
+        Assert.Equal(OwnerDecisionStatus.Pending, OwnerDecisions.StatusOf(OwnerDecisions.RecoveryKitMandatory));
+        Assert.Equal(OwnerDecisionStatus.Approved, OwnerDecisions.StatusOf(OwnerDecisions.AutomaticIdleLock));
+        Assert.Equal(OwnerDecisionStatus.Approved, OwnerDecisions.StatusOf(OwnerDecisions.AndroidPlatform));
+        Assert.Equal(OwnerDecisionStatus.Approved, OwnerDecisions.StatusOf(OwnerDecisions.AdministratorPasswordReset));
+        Assert.Equal(OwnerDecisionStatus.Approved, OwnerDecisions.StatusOf(OwnerDecisions.OfficialPalette));
+        Assert.Equal(OwnerDecisionStatus.Refused, OwnerDecisions.StatusOf(OwnerDecisions.AdvancedSynchronisation));
     }
 
     [Fact]

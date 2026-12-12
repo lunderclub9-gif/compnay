@@ -210,8 +210,15 @@ public static class ServiceHostFactory
             state.NotificationPipeReady = true;
         }
 
+        var identityStore = new CompanyGuard.Service.Identity.IdentityStore(factory);
+        var accessTokenStore = new CompanyGuard.Service.Identity.AccessTokenStore();
+
         MapEndpoints(application, state, factory);
-        SetupEndpoints.Map(application, state, tokenStore, recoveryKits);
+        SetupEndpoints.Map(application, state, tokenStore, recoveryKits, identityStore);
+
+        CompanyGuard.Service.Identity.AuthEndpoints.Map(application, identityStore, accessTokenStore);
+        CompanyGuard.Service.Identity.PairingEndpoints.Map(application, identityStore, accessTokenStore);
+        CompanyGuard.Service.Identity.NotificationEndpoints.Map(application, identityStore, accessTokenStore);
         state.Detail = $"CA: {rootCertificatePath}";
 
         await application.StartAsync(cancellationToken).ConfigureAwait(false);
