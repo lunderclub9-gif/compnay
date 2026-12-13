@@ -1,7 +1,13 @@
 # Android Build
 
-BLOCKED: No JDK, Gradle or Android SDK in the verification environment. Cannot build APK.
-When available: Kotlin, Jetpack Compose, Room, Android Keystore. Build with Gradle, sign v2/v3.
+VERIFICATION STATUS: Gradle et le wrapper sont présents dans le dépôt, mais le sandbox
+de vérification ne contient pas l’Android SDK. La commande `./gradlew test` s’arrête
+donc avec `SDK location not found`; aucun APK ni test Android n’est déclaré réussi
+dans cet environnement.
+
+Le code présent utilise Kotlin, Jetpack Compose, Room/SQLCipher, Retrofit, WorkManager,
+un outbox persistant, la synchronisation hors ligne et des marqueurs persistants pour
+éviter les notifications en double.
 
 ## Reproducible build (when toolchain is available)
 
@@ -14,6 +20,8 @@ When available: Kotlin, Jetpack Compose, Room, Android Keystore. Build with Grad
 5. For release: `./gradlew :app:assembleRelease` then sign with `apksigner` v2/v3 using the owner's keystore.
 
 ## Source layout
-- `android/app/src/main/java/com/companyguard/app/` — Kotlin sources. Current state is a minimal Compose skeleton (login/dashboard placeholders). ViewModels, Room data, Retrofit API, WorkManager sync and notifications are not yet implemented.
+- `android/app/src/main/java/com/companyguard/app/` — sources Kotlin, écrans de connexion,
+  tableau de bord et rappels, ViewModels, Room/SQLCipher, API Retrofit, outbox, sync,
+  diagnostics de connexion et workers WorkManager.
 - Minimum SDK 26 (Android 8.0). Target SDK 34.
 - Compose uses the Kotlin 2.0 Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`), not `kotlinCompilerExtensionVersion`.

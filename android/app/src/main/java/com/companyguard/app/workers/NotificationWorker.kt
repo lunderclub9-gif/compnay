@@ -31,13 +31,22 @@ class NotificationWorker(context: Context, params: WorkerParameters) : Worker(co
         val due = reminders.filter { !it.completed && parseMillis(it.dueAtUtc) <= now }
         if (due.isNotEmpty()) {
             due.forEach { r ->
-                val notification = NotificationCompat.Builder(applicationContext, "reminders")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle(r.title)
-                    .setContentText(r.description ?: "")
-                    .setAutoCancel(true)
-                    .build()
-                manager.notify(r.id.hashCode(), notification)
+                // The due timestamp is part of the key: editing a reminder to a new due date
+                // intentionally creates a new delivery opportunity, while retries and reboots
+                // do not duplicate the same alert.
+                val marker = "${r.id}:${r.dueAtUtc}"
+                runBlocking {
+                    if (!ServiceLocator.wasNotificationDelivered(marker)) {
+                        val notification = NotificationCompat.Builder(applicationContext, "reminders")
+                            .setSmallIcon(android.R.drawable.ic_dialog_info)
+                            .setContentTitle(r.title)
+                            .setContentText(r.description ?: "")
+                            .setAutoCancel(true)
+                            .build()
+                        manager.notify(r.id.hashCode(), notification)
+                        ServiceLocator.markNotificationDelivered(marker)
+                    }
+                }
             }
         }
         return Result.success()

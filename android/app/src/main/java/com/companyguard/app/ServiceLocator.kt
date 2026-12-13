@@ -72,6 +72,16 @@ object ServiceLocator {
         ConnectionDiagnostics(settings, ::apiService)
     }
 
+    /** Persistent notification delivery markers prevent duplicate alerts after worker reruns. */
+    suspend fun wasNotificationDelivered(key: String): Boolean =
+        database.syncStateDao().get("notification:$key") == "delivered"
+
+    suspend fun markNotificationDelivered(key: String) {
+        database.syncStateDao().put(
+            com.companyguard.app.data.local.SyncStateEntity("notification:$key", "delivered")
+        )
+    }
+
     fun init(context: Context) {
         appContext = context.applicationContext
     }

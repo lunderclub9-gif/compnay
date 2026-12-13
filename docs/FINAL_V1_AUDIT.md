@@ -1,65 +1,73 @@
-# COMPANY GUARD — Final V1 Audit
+# COMPANY GUARD — Audit final de préparation V1.0
 
-Date: 13 December 2026  
-Branch: `feature/company-guard-offline-sync-hardening`  
-Base: `8a73cfe` (`feature/company-guard-v1-complete`) plus the offline sync hardening commits
+Date : 13 décembre 2026
+Branche : `feature/company-guard-v1-final-release`
+Base : `39d685fbd06672ea5325ca402ad2f65733bdc42a` (`feature/company-guard-offline-sync-hardening`)
 
-## 1. Git topology
+## 1. Topologie Git
 
-| Branch | Role |
-| --- | --- |
-| `main` | Untouched. Last commit reverts to initial state; do not merge. |
-| `feature/company-guard-v1-complete` | Active completion branch. |
+- `main` observée à `07bd8467ae2bbaccde9df8b0551ad197cf1b7195` et non modifiée.
+- `feature/company-guard-v1-complete` observée à `8a73cfe11bcc58b47459e8898f45d19b7a6b558a`.
+- La branche finale a été créée sans réécrire ni supprimer de branche existante.
+- Aucun commit ni push n’a encore été effectué sur la branche finale dans ce sandbox.
 
-No force-push, branch deletion, history rewrite or merge into `main` was performed.
+## 2. État réel
 
-## 2. Automated test status
+La branche source contient une base réelle pour le service Windows, WPF, les contrats,
+les rappels, les tâches, contrats, documents, actifs, maintenance, sauvegardes/restauration,
+l’authentification et la synchronisation hors ligne. Le push/pull, les révisions,
+l’idempotence, les tombstones, les outboxes Windows/Android, les conflits et le stockage
+Android chiffré sont présents dans le code et couverts par des tests ciblés.
 
-Latest local run (branch `feature/company-guard-offline-sync-hardening`):
+Cette base ne justifie pas encore une déclaration « production ready » : l’interface
+Android expose encore principalement connexion, tableau de bord et rappels; les parcours
+Android complets demandés (tâches, calendrier, documents, actifs, conflits visibles et
+pièces jointes) ne sont pas tous exposés comme écrans utilisateur. Les tests physiques,
+Windows et de récupération inter-machine restent à exécuter.
 
-| Project | Passed | Failed | Skipped | Total |
-| --- | --- | --- | --- | --- |
-| CompanyGuard.Contracts.Tests | 5 | 0 | 0 | 5 |
-| CompanyGuard.Domain.Tests | 7 | 0 | 0 | 7 |
-| CompanyGuard.Data.Tests | 8 | 0 | 0 | 8 |
-| CompanyGuard.Updater.Tests | 5 | 0 | 0 | 5 |
-| CompanyGuard.OfflineSync.Tests | 12 | 0 | 0 | 12 |
-| CompanyGuard.Service.Tests | 87 | 0 | 6 | 93 |
-| Total | 124 | 0 | 6 | 130 |
+## 3. Modifications de cette branche finale
 
-The six skipped tests are Windows-only tests. They were not run on Linux.
+- Documentation Android corrigée : Gradle est présent, l’Android SDK est le blocage réel.
+- README mis à jour avec la branche, la base et les limites de validation.
+- Marqueurs persistants de livraison ajoutés aux notifications Android. Un redémarrage,
+  un retry WorkManager ou l’exécution horaire ne redélivre plus le même rappel; une nouvelle
+  date d’échéance crée volontairement une nouvelle possibilité de notification.
 
-Desktop build with `EnableWindowsTargeting=true`: succeeded, 0 warnings, 0 errors.  
-Android debug build (`assembleDebug`): succeeded; APK exists at `android/app/build/outputs/apk/debug/app-debug.apk`.
+## 4. Vérifications
 
-## 3. Implementation status
+| Vérification | Résultat | Preuve |
+| --- | --- | --- |
+| État Git et branches distantes | PASSÉ | branches et commits inspectés |
+| PR GitHub | PASSÉ | PR #8 fusionnée; PR #2, #3 et #4 ouvertes |
+| CI GitHub branche source | PASSÉ | runs 70 à 76 réussis |
+| Tests .NET dans ce sandbox | NON EXÉCUTÉ | `dotnet: command not found` |
+| Tests/build Android dans ce sandbox | NON EXÉCUTÉ | `SDK location not found` |
+| Tests Android sur appareil/émulateur | NON EXÉCUTÉ | matériel absent |
+| Acceptation Windows 11 | NON EXÉCUTÉ | Windows absent |
+| Mesures N100 / 4 Go RAM | NON MESURÉ | matériel absent |
+| Signature de production | BLOQUÉ | clé non fournie |
 
-| Area | Status |
-| --- | --- |
-| Backend records, documents, tasks, assets | IMPLEMENTED; ownership checks added. |
-| Document upload/download/restore | AUTOMATED TESTED (backend); streaming client added. |
-| Desktop session lifecycle | PARTIAL | Refresh/logout methods added to API client; idle auto-lock NOT RUN. |
-| Backup restore | IMPLEMENTED (staging + safety backup + audit) | Safety backup of current DB and audit_event added. |
-| Backup engine | IMPLEMENTED; restore prepares staging. |
-| Sync baseline | IMPLEMENTED: pull/push, permissions, per-entity revisions, tombstones, revocation. Android outbox with unsupported-op dead letters. Windows durable outbox for every UI record write, including reminder complete/snooze, task complete, contract renew, document trash/restore/delete; document uploads wait as local pending files. |
-| WPF application | IMPLEMENTED screens; GUI acceptance NOT RUN. |
-| Android application | PARTIAL; APK builds. Configurable server endpoint, hardened auth, offline outbox and conflict handling implemented. |
-| Windows acceptance tests | NOT RUN. |
-| Android device tests | NOT RUN. |
-| Performance measurements | NOT MEASURED. |
+Les résultats CI publics disponibles concernent la branche source; ils ne valident pas
+encore les modifications locales de cette branche finale.
 
-## 4. Owner decisions
+## 5. Décision de release
 
-D1, D3, D4, D5, D6, D7 respected. D2 remains pending.
+**NOT READY — IMPLEMENTATION INCOMPLETE.**
 
-## 5. Blockers
+L’absence des toolchains locales, de Windows, d’un appareil Android, de l’acceptation
+physique et de la clé de signature empêche de fournir les preuves exigées pour une
+release de production ou une acceptation réelle contrôlée.
 
-1. No Windows 11 hardware or VM available.  
-2. No Android device available.  
-3. No N100 / 4 GB test machine.  
-4. Production signing key unavailable.  
-5. D2 pending owner approval.  
-6. The Android database (reminders, outbox, conflicts) is encrypted at rest with SQLCipher, and local files use AES-256-GCM with an Android Keystore key. The on-device encryption test cannot run without a phone or an emulator. Document download/open and the global trash purge are online-only.  
-7. The Notifier MSIX package cannot be built on Linux (no Windows SDK); the desktop app builds and its unit tests run.  
+## 6. Blocages restants
 
-See `docs/SECURITY_REVIEW_OFFLINE_SYNC.md` for the verified findings and fixes.
+1. Installer .NET 10 et exécuter la solution complète avec rapport de tests.
+2. Installer Android SDK/platform 34 et exécuter build, tests unitaires et instrumentation.
+3. Exécuter l’acceptation Windows : installation, service, notifications, upgrade,
+   sauvegarde/restauration et désinstallation.
+4. Exécuter l’acceptation avec un téléphone Android réel : jumelage, offline/reconnect,
+   conflit et pièces jointes.
+5. Mesurer les performances sur N100 / 4 Go.
+6. Obtenir une clé de signature de production et vérifier l’installeur et l’APK.
+7. Trancher la décision propriétaire D2 concernant le Recovery Kit; elle n’a pas été
+   inventée ni contournée.
+8. Compléter les écrans Android V1 restants avant toute déclaration de couverture complète.
