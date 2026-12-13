@@ -22,6 +22,13 @@ try {
         Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
     }
     catch {
+        sc.exe queryex CompanyGuardService
+        sc.exe qsidtype CompanyGuardService
+        sc.exe showsid CompanyGuardService
+        $startupLog = Join-Path $env:ProgramData 'CompanyGuard/logs/service-startup.log'
+        if (Test-Path $startupLog) { Get-Content $startupLog -Tail 100 }
+        $dataRoot = Join-Path $env:ProgramData 'CompanyGuard'
+        if (Test-Path $dataRoot) { icacls $dataRoot }
         Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
             Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
