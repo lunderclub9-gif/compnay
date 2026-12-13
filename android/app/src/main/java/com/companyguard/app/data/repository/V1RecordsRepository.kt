@@ -8,6 +8,9 @@ import com.companyguard.app.data.api.DocumentDto
 import com.companyguard.app.data.api.TaskDto
 import com.companyguard.app.data.local.V1RecordDao
 import com.companyguard.app.data.local.V1RecordEntity
+import com.companyguard.app.data.local.OutboxDao
+import com.companyguard.app.data.local.OutboxEntity
+import com.companyguard.app.data.security.Uuid7
 import com.google.gson.Gson
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -16,7 +19,8 @@ import java.time.temporal.ChronoUnit
 class V1RecordsRepository(
     private val auth: AuthRepository,
     private val apiProvider: () -> ApiService?,
-    private val local: V1RecordDao
+    private val local: V1RecordDao,
+    private val outbox: OutboxDao
 ) {
     private val gson = Gson()
 
@@ -29,6 +33,71 @@ class V1RecordsRepository(
         val from = Instant.now().minus(30, ChronoUnit.DAYS).toString()
         val to = Instant.now().plus(365, ChronoUnit.DAYS).toString()
         return cached("calendar", { it.calendar(authHeader(), from, to) }) { gson.fromJson(it, CalendarOccurrenceDto::class.java) }
+    }
+
+    /**
+     * Local-first creation for records that can be synchronized by the Windows service.
+     * The encrypted Room projection and durable outbox are written before any network attempt.
+     */
+    suspend fun createTask(title: String, description: String?, dueAtUtc: String?, priority: Int): Result<String> =
+        createLocal("task", title, description, mapOf(
+            "title" to title.trim(), "description" to description?.trim()?.ifBlank { null },
+            "assigneeUserId" to null, "dueAtUtc" to dueAtUtc?.ifBlank { null },
+            "priority" to priority.coerceIn(0, 2), "status" to "todo"
+        ))
+
+    suspend fun createContract(reference: String, title: String, parties: String?, startDateUtc: String?, endDateUtc: String?): Result<String> =
+        createLocal("contract", title, reference, mapOf(
+            "reference" to reference.trim(), "title" to title.trim(),
+            "parties" to parties?.trim()?.ifBlank { null }, "contactInfo" to null,
+            "startDateUtc" to startDateUtc?.ifBlank { null }, "endDateUtc" to endDateUtc?.ifBlank { null },
+            "status" to "draft"
+        ))
+
+    suspend fun createDocument(title: String, description: String?, mimeType: String?, tags: String?): Result<String> =
+        createLocal("document", title, description, mapOf(
+            "title" to title.trim(), "description" to description?.trim()?.ifBlank { null },
+            "mimeType" to mimeType?.trim()?.ifBlank { null }, "tags" to tags?.trim()?.ifBlank { null },
+            "trashed" to false
+        ))
+
+    suspend fun createAsset(name: String, description: String?, assetType: String, identifier: String?): Result<String> =
+        createLocal("asset", name, assetType, mapOf(
+            "name" to name.trim(), "description" to description?.trim()?.ifBlank { null },
+            "assetType" to assetType.trim(), "identifier" to identifier?.trim()?.ifBlank { null },
+            "purchaseDateUtc" to null, "registrationInfo" to null, "responsibleUserId" to null,
+            "status" to "active"
+        ))
+
+    suspend fun deleteLocal(type: String, id: String): Result<Unit> {
+        val normalized = type.lowercase()
+        val current = local.get(normalized, id)
+            ?: return Result.failure(IllegalStateException("Enregistrement introuvable."))
+        return runCatching {
+            val now = Instant.now().toString()
+            outbox.insert(OutboxEntity(
+                id = Uuid7.generate(), entityType = normalized, entityId = id, operation = "delete",
+                payloadJson = null, baseRevision = current.revision, idempotencyKey = Uuid7.generate(),
+                createdAtUtc = now
+            ))
+            local.delete(normalized, id)
+        }
+    }
+
+    private suspend fun createLocal(type: String, title: String, summary: String?, payload: Map<String, Any?>): Result<String> {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("Le titre est obligatoire."))
+        return runCatching {
+            val id = Uuid7.generate()
+            val now = Instant.now().toString()
+            val json = gson.toJson(payload)
+            local.upsertAll(listOf(V1RecordEntity(type, id, trimmed, summary, json, 0, now)))
+            outbox.insert(OutboxEntity(
+                id = Uuid7.generate(), entityType = type, entityId = id, operation = "create",
+                payloadJson = json, baseRevision = 0, idempotencyKey = Uuid7.generate(), createdAtUtc = now
+            ))
+            id
+        }
     }
 
     private suspend fun authHeader(): String {
