@@ -482,6 +482,15 @@ public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
         return await resp.Content.ReadFromJsonAsync<DocumentVersionDto>(ct);
     }
 
+    public async Task<List<DocumentVersionDto>?> ListDocumentVersionsAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Documents.Versions(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<List<DocumentVersionDto>>(ct);
+    }
+
     public async Task<byte[]?> DownloadDocumentBlobAsync(string id, string? versionId = null, CancellationToken ct = default)
     {
         using var ms = new MemoryStream();

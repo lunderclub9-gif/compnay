@@ -117,9 +117,24 @@ acceptance and performance results are not claimed.
 - The service writes pushed operations into the business tables through `SyncEntityApplier`,
   so a replayed offline write appears in the Windows and Android lists. Before this change, a
   pushed reminder existed only in `change_log`.
-- Still direct (not queued): document binary upload/download, document trash/restore/purge,
-  contract renew, task complete, and server-side backup/restore screens. These need the service
-  and say so when it is unreachable.
+- Additional writes queued through the same outbox, without a new protocol operation:
+  - Task complete → `task/update` with `status = "done"`; the applier stamps the completion date
+    and user, like the online complete endpoint.
+  - Document trash and restore → `document/update` with an explicit `trashed` flag; both are
+    idempotent, so a replay keeps the first trash time and a restore clears it.
+  - Permanent delete from the trash → `document/delete`.
+  - Contract renew → `contract/update` with end date + 1 year and status `active`, the same rule
+    as the new `POST /contracts/{id}/renew` endpoint (that endpoint was missing and is now
+    implemented; the desktop Renew command failed before).
+- Document binary upload cannot travel through the JSON push channel. On failure the file bytes
+  are copied to `%LOCALAPPDATA%\COMPANY GUARD\pending-uploads` by `PendingUploadStore` (atomic
+  manifest, SHA-256). The desktop drain sends each pending version after the next successful
+  sync and removes it only after the server accepted it. A version whose SHA-256 is already on
+  the server is treated as uploaded, so an unclear outcome does not create a duplicate version.
+- Still online-only, with an explicit French message instead of a silent failure:
+  document binary download/open (a read; the bytes exist only on the server) and the global
+  trash purge (server housekeeping across all trashed documents). Backup and restore screens
+  also need the service.
 
 ## 3. Evidence
 
@@ -127,9 +142,9 @@ acceptance and performance results are not claimed.
 | --- | --- | --- |
 | .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
 | Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
-| .NET tests | 113 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
-| Sync tests | 13 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, invalid payload, direct write revision, reminder create/complete/snooze, and create/update/conflict/delete round-trips for task, contract, document and asset) |
-| Windows outbox tests | 7 passed | `OfflineSyncServiceTests` (restart-and-drain, transient retry, exception, replay, dead letter, conflict, invalid operation) |
+| .NET tests | 121 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| Sync tests | 16 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, invalid payload, direct write revision, reminder create/complete/snooze, task complete with idempotent replay, document trash/restore/conflict, contract renew endpoint, and create/update/conflict/delete round-trips for task, contract, document and asset) |
+| Windows outbox tests | 12 passed | `OfflineSyncServiceTests` (7) and `PendingUploadStoreTests` (5: copy+hash, ordering, removal, damaged manifest, missing file) |
 | Android unit tests | 13 passed | `./gradlew :app:testDebugUnitTest` (`ServerEndpoint` 9, `OutboxPolicy` 4) |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
 | Full Windows solution | `CompanyGuard.slnx` compiles with `EnableWindowsTargeting=true`; packaging the Notifier MSIX fails on Linux (no Windows SDK `PriGen`) | `dotnet build CompanyGuard.slnx -p:EnableWindowsTargeting=true` |
@@ -143,6 +158,6 @@ acceptance and performance results are not claimed.
 4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
    server settings use the Keystore. This remains a gap.
 5. Performance on a 4 GB / N100 machine: not measured.
-6. Document binary upload/download, document trash/restore/purge, contract renew and task complete still need the service; they are not queued on Windows.
+6. Document binary download/open and the global trash purge still need the service; they show a French message. Document binary upload is queued as a local pending file, not through the JSON push channel.
 7. The desktop drain was compiled and unit tested but not run in a WPF window on Windows.
 8. The Notifier MSIX package cannot be produced on Linux; the desktop app itself builds with `EnableWindowsTargeting=true`.

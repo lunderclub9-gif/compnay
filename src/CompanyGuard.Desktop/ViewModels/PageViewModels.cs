@@ -473,15 +473,31 @@ public partial class TasksViewModel : ObservableObject
     [RelayCommand]
     private async Task CompleteAsync()
     {
-        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        var selected = SelectedTask;
+        if (selected is null) { StatusMessage = "Sélectionnez une tâche."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var done = await _api.CompleteTaskAsync(SelectedTask.Id);
+            var done = await _api.CompleteTaskAsync(selected.Id);
             if (done is null) { StatusMessage = "Action refusée par le service."; return; }
             await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == done.Id); StatusMessage = "Tâche terminée.";
         }
-        catch (Exception ex) { StatusMessage = $"Action impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            // Completion is an update to status "done"; the server stamps the completion date.
+            var payload = OfflineQueueHelper.Serialize(new
+            {
+                title = selected.Title,
+                description = selected.Description,
+                assigneeUserId = selected.AssigneeUserId,
+                dueAtUtc = selected.DueAtUtc?.ToString("O"),
+                priority = selected.Priority,
+                status = "done",
+            });
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "task", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Action impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
@@ -619,15 +635,33 @@ public partial class ContractsViewModel : ObservableObject
     [RelayCommand]
     private async Task RenewAsync()
     {
-        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        var selected = SelectedContract;
+        if (selected is null) { StatusMessage = "Sélectionnez un contrat."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var renewed = await _api.RenewContractAsync(SelectedContract.Id);
+            var renewed = await _api.RenewContractAsync(selected.Id);
             if (renewed is null) { StatusMessage = "Renouvellement refusé par le service."; return; }
             await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == renewed.Id); StatusMessage = "Contrat renouvelé.";
         }
-        catch (Exception ex) { StatusMessage = $"Renouvellement impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            // Same rule as the server renew endpoint: one more year, status active.
+            var now = DateTimeOffset.UtcNow;
+            var payload = OfflineQueueHelper.Serialize(new
+            {
+                reference = selected.Reference,
+                title = selected.Title,
+                parties = selected.Parties,
+                contactInfo = selected.ContactInfo,
+                startDateUtc = (selected.StartDateUtc ?? now).ToString("O"),
+                endDateUtc = (selected.EndDateUtc ?? now).AddYears(1).ToString("O"),
+                status = "active",
+            });
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "contract", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Renouvellement impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
@@ -752,34 +786,56 @@ public partial class DocumentsViewModel : ObservableObject
     [RelayCommand]
     private async Task TrashAsync()
     {
-        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedDocument;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.TrashDocumentAsync(SelectedDocument.Id)) { StatusMessage = "Mise à la corbeille refusée par le service."; return; }
+            if (!await _api.TrashDocumentAsync(selected.Id)) { StatusMessage = "Mise à la corbeille refusée par le service."; return; }
             SelectedDocument = null; Title = Description = MimeType = Tags = string.Empty;
             await LoadAsync(); StatusMessage = "Document déplacé dans la corbeille.";
         }
-        catch (Exception ex) { StatusMessage = $"Action impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = PayloadFor(selected, trashed: true);
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "document", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Action impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UploadAsync()
     {
-        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedDocument;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Choisir un fichier", Filter = "Tous les fichiers (*.*)|*.*" };
         if (dialog.ShowDialog() != true) return;
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
             await using var fileStream = System.IO.File.OpenRead(dialog.FileName);
-            var version = await _api.UploadDocumentVersionAsync(SelectedDocument.Id, System.IO.Path.GetFileName(dialog.FileName), string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, fileStream);
+            var version = await _api.UploadDocumentVersionAsync(selected.Id, System.IO.Path.GetFileName(dialog.FileName), string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, fileStream);
             if (version is null) { StatusMessage = "Téléversement refusé par le service."; return; }
-            await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == SelectedDocument.Id);
+            await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == selected.Id);
             StatusMessage = "Version téléversée.";
         }
-        catch (Exception ex) { StatusMessage = $"Téléversement impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            // The bytes cannot travel through the JSON sync channel. Copy them into the durable
+            // pending-upload folder so the version upload completes after reconnection.
+            try
+            {
+                var pending = new CompanyGuard.OfflineSync.PendingUploadStore(CompanyGuard.OfflineSync.PendingUploadStore.DefaultDirectory);
+                var item = await pending.AddAsync(selected.Id, dialog.FileName, string.IsNullOrWhiteSpace(MimeType) ? null : MimeType);
+                StatusMessage = $"Serveur injoignable. Le fichier « {item.FileName} » est enregistré localement et sera téléversé automatiquement.";
+            }
+            catch (Exception storeError)
+            {
+                StatusMessage = $"Téléversement impossible : {ex.Message} ({storeError.Message})";
+            }
+        }
         finally { IsBusy = false; }
     }
 
@@ -809,7 +865,7 @@ public partial class DocumentsViewModel : ObservableObject
                 throw;
             }
         }
-        catch (Exception ex) { StatusMessage = $"Téléchargement impossible : {ex.Message}"; }
+        catch (Exception ex) { StatusMessage = $"Téléchargement impossible : le serveur doit être joignable. {ex.Message}"; }
         finally { IsBusy = false; }
     }
 
@@ -830,7 +886,7 @@ public partial class DocumentsViewModel : ObservableObject
             System.Diagnostics.Process.Start(psi);
             StatusMessage = "Document ouvert.";
         }
-        catch (Exception ex) { StatusMessage = $"Ouverture impossible : {ex.Message}"; }
+        catch (Exception ex) { StatusMessage = $"Ouverture impossible : le fichier doit être téléchargé depuis le serveur joignable. {ex.Message}"; }
         finally { IsBusy = false; }
     }
 
@@ -849,6 +905,15 @@ public partial class DocumentsViewModel : ObservableObject
         description = string.IsNullOrWhiteSpace(Description) ? null : Description,
         mimeType = string.IsNullOrWhiteSpace(MimeType) ? null : MimeType,
         tags = string.IsNullOrWhiteSpace(Tags) ? null : Tags,
+    });
+
+    private static string PayloadFor(DocumentDto source, bool? trashed) => OfflineQueueHelper.Serialize(new
+    {
+        title = source.Title,
+        description = source.Description,
+        mimeType = source.MimeType,
+        tags = source.Tags,
+        trashed,
     });
 
     public DocumentsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
@@ -1007,6 +1072,7 @@ public partial class SearchViewModel : ObservableObject
 public partial class TrashViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<DocumentDto> Items { get; } = new();
     [ObservableProperty] private DocumentDto? _selectedItem;
     [ObservableProperty] private string _statusMessage = string.Empty;
@@ -1024,30 +1090,50 @@ public partial class TrashViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedItem is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedItem;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteDocumentAsync(SelectedItem.Id)) { StatusMessage = "Suppression définitive refusée par le service."; return; }
+            if (!await _api.DeleteDocumentAsync(selected.Id)) { StatusMessage = "Suppression définitive refusée par le service."; return; }
             SelectedItem = null;
             await LoadAsync(); StatusMessage = "Document supprimé définitivement.";
         }
-        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "document", "delete", selected.Id, null, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Suppression impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task RestoreAsync()
     {
-        if (SelectedItem is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedItem;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.RestoreDocumentAsync(SelectedItem.Id)) { StatusMessage = "Restauration refusée par le service."; return; }
+            if (!await _api.RestoreDocumentAsync(selected.Id)) { StatusMessage = "Restauration refusée par le service."; return; }
             SelectedItem = null;
             await LoadAsync(); StatusMessage = "Document restauré.";
         }
-        catch (Exception ex) { StatusMessage = $"Restauration impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = OfflineQueueHelper.Serialize(new
+            {
+                title = selected.Title,
+                description = selected.Description,
+                mimeType = selected.MimeType,
+                tags = selected.Tags,
+                trashed = false,
+            });
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "document", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Restauration impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
@@ -1060,11 +1146,15 @@ public partial class TrashViewModel : ObservableObject
             if (!await _api.PurgeTrashedDocumentsAsync()) { StatusMessage = "Purge refusée par le service."; return; }
             await LoadAsync(); StatusMessage = "Corbeille purgée.";
         }
-        catch (Exception ex) { StatusMessage = $"Purge impossible : {ex.Message}"; }
+        catch (Exception ex) { StatusMessage = $"Purge impossible : la purge globale de la corbeille doit être lancée quand le serveur est joignable. {ex.Message}"; }
         finally { IsBusy = false; }
     }
 
-    public TrashViewModel(CompanyGuardApiClient api) { _api = api; }
+    public TrashViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class BackupViewModel : ObservableObject

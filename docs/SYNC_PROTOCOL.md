@@ -38,8 +38,15 @@
   reminder complete and snooze, and create/update/delete for task, contract, document metadata
   and asset. Each entry records the DTO `Revision` it was based on; a stale revision becomes a
   conflict.
-- Still direct (not queued): document binary upload/download, document trash/restore/purge,
-  contract renew and task complete.
+- Task complete is an `update` with `status = "done"` (the server stamps the completion date).
+  Document trash/restore is an `update` with `trashed = true/false`. Contract renew is an
+  `update` with end date + 1 year and status `active`, matching `POST /contracts/{id}/renew`.
+  Permanent delete from the trash is a `delete`.
+- Binary upload is not part of the JSON push. A failed upload is stored as a pending file
+  (`PendingUploadStore`) and replayed through `POST /documents/{id}/versions` after the next
+  successful sync. The SHA-256 of the pending file is compared with the server versions first,
+  so a retry after an unclear outcome does not create a duplicate version.
+- Still online-only: document binary download/open and the global trash purge.
 
 ## Operations
 
@@ -55,6 +62,14 @@
 - Every push checks the write permission for the operation.
 - A revoked device is refused with 403; a revoked access token gets 401.
 - Server payloads are stored, not executed. Entity types outside the list are rejected.
+
+## Windows upload replay
+
+- `PendingUploadStore` copies the bytes to `%LOCALAPPDATA%\COMPANY GUARD\pending-uploads` and
+  writes one atomic JSON manifest per item. The drain runs after the outbox sync at startup and
+  every 2 minutes.
+- An item is removed only after the server accepted the version or its SHA-256 was already
+  present in the document versions. A failure keeps the item for the next drain.
 
 ## Limits
 

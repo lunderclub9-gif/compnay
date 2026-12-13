@@ -23,9 +23,9 @@ Latest local run (branch `feature/company-guard-offline-sync-hardening`):
 | CompanyGuard.Domain.Tests | 7 | 0 | 0 | 7 |
 | CompanyGuard.Data.Tests | 8 | 0 | 0 | 8 |
 | CompanyGuard.Updater.Tests | 5 | 0 | 0 | 5 |
-| CompanyGuard.OfflineSync.Tests | 7 | 0 | 0 | 7 |
-| CompanyGuard.Service.Tests | 81 | 0 | 6 | 87 |
-| Total | 113 | 0 | 6 | 119 |
+| CompanyGuard.OfflineSync.Tests | 12 | 0 | 0 | 12 |
+| CompanyGuard.Service.Tests | 84 | 0 | 6 | 90 |
+| Total | 121 | 0 | 6 | 127 |
 
 The six skipped tests are Windows-only tests. They were not run on Linux.
 
@@ -41,7 +41,7 @@ Android debug build (`assembleDebug`): succeeded; APK exists at `android/app/bui
 | Desktop session lifecycle | PARTIAL | Refresh/logout methods added to API client; idle auto-lock NOT RUN. |
 | Backup restore | IMPLEMENTED (staging + safety backup + audit) | Safety backup of current DB and audit_event added. |
 | Backup engine | IMPLEMENTED; restore prepares staging. |
-| Sync baseline | IMPLEMENTED: pull/push, permissions, per-entity revisions, tombstones, revocation. Android outbox with unsupported-op dead letters. Windows durable outbox for every UI record write, including reminder complete/snooze. |
+| Sync baseline | IMPLEMENTED: pull/push, permissions, per-entity revisions, tombstones, revocation. Android outbox with unsupported-op dead letters. Windows durable outbox for every UI record write, including reminder complete/snooze, task complete, contract renew, document trash/restore/delete; document uploads wait as local pending files. |
 | WPF application | IMPLEMENTED screens; GUI acceptance NOT RUN. |
 | Android application | PARTIAL; APK builds. Configurable server endpoint, hardened auth, offline outbox and conflict handling implemented. |
 | Windows acceptance tests | NOT RUN. |
@@ -59,7 +59,7 @@ D1, D3, D4, D5, D6, D7 respected. D2 remains pending.
 3. No N100 / 4 GB test machine.  
 4. Production signing key unavailable.  
 5. D2 pending owner approval.  
-6. The Android Room database is not encrypted at rest; document binaries, trash/purge, contract renew and task complete are not queued offline (they need the service).  
+6. The Android Room database is not encrypted at rest; pending upload files and the JSON outbox are not encrypted either. Document download/open and the global trash purge are online-only.  
 7. The Notifier MSIX package cannot be built on Linux (no Windows SDK); the desktop app builds and its unit tests run.  
 
 See `docs/SECURITY_REVIEW_OFFLINE_SYNC.md` for the verified findings and fixes.
