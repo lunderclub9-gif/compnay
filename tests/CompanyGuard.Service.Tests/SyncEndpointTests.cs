@@ -211,6 +211,48 @@ public sealed class SyncEndpointTests
         Assert.Equal("Charge utile du rappel invalide.", body.Results[0].Error);
     }
 
+    [Fact]
+    public async Task DirectReminderWriteExposesRevisionForOfflineUpdate()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        var due = DateTimeOffset.Parse("2026-12-21T09:00:00+01:00", System.Globalization.CultureInfo.InvariantCulture);
+        using var createReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Reminders.Create))
+        { Content = JsonContent.Create(new ReminderCreateRequest("Rappel direct", null, null, 0, due, null, null)) };
+        createReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var createResp = await fixture.Client.SendAsync(createReq);
+        var createBody = await createResp.Content.ReadAsStringAsync();
+        Assert.True(createResp.IsSuccessStatusCode, $"{(int)createResp.StatusCode}: {createBody}");
+        var created = System.Text.Json.JsonSerializer.Deserialize<ReminderDto>(createBody, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.NotNull(created);
+        Assert.Equal(1, created!.Revision);
+
+        // A direct update must succeed (regression: $id was bound twice, so every update was 500).
+        using var updateReq = new HttpRequestMessage(HttpMethod.Put, fixture.Url(ApiRoutes.Reminders.Update(created.Id)))
+        { Content = JsonContent.Create(new ReminderUpdateRequest("Rappel direct modifié", null, null, 0, due.AddHours(1), null, null)) };
+        updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var updateResp = await fixture.Client.SendAsync(updateReq);
+        var updateBody = await updateResp.Content.ReadAsStringAsync();
+        Assert.True(updateResp.IsSuccessStatusCode, $"{(int)updateResp.StatusCode}: {updateBody}");
+        var updated = System.Text.Json.JsonSerializer.Deserialize<ReminderDto>(updateBody, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.Equal("Rappel direct modifié", updated!.Title);
+        Assert.Equal(2, updated.Revision);
+
+        // An offline update queued with the revision the user saw must be accepted once.
+        var payload = "{\"title\":\"Rappel modifié hors ligne\",\"dueAtUtc\":\"2026-12-21T10:00:00+01:00\",\"priority\":0,\"completed\":false}";
+        var op = new SyncPushOperation("reminder", created.Id, "update", payload, updated.Revision, "idem-direct-update");
+        using var push = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { op })) };
+        push.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var pushResp = await fixture.Client.SendAsync(push);
+        pushResp.EnsureSuccessStatusCode();
+        var pushed = await pushResp.Content.ReadFromJsonAsync<SyncPushResponse>();
+        Assert.True(pushed!.Results[0].Accepted);
+        Assert.Equal(3, pushed.Results[0].Revision);
+    }
+
     private static async Task<LoginResponse> CreateAdminAndLoginAsync(ServiceFixture fixture)
     {
         var token = fixture.TokenStore.Read().Token;

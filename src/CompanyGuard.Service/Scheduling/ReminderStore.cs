@@ -34,6 +34,39 @@ public sealed class ReminderStore
         return r;
     }
 
+    /// <summary>
+    /// Current synchronisation revision of a reminder. This is the value an offline client must
+    /// send back as <c>baseRevision</c> so a stale edit is detected as a conflict.
+    /// </summary>
+    public long SyncRevision(string id)
+    {
+        using var connection = _factory.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT revision FROM sync_entity_revision WHERE entity_type='reminder' AND entity_id=$id;";
+        cmd.Parameters.AddWithValue("$id", id);
+        var value = cmd.ExecuteScalar();
+        return value is null || value == DBNull.Value ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Records a direct (non-sync) write in the sync revision table, so an offline update queued
+    /// by a client can use the revision it saw and conflict detection stays meaningful.
+    /// </summary>
+    public void BumpSyncRevision(string id)
+    {
+        using var connection = _factory.Open();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO sync_entity_revision (entity_type, entity_id, revision, updated_at_utc)
+            VALUES ('reminder', $id, 1, $now)
+            ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                revision = revision + 1, updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
     public Reminder? Get(string id)
     {
         using var connection = _factory.Open();
@@ -73,8 +106,8 @@ public sealed class ReminderStore
                 deleted_at_utc=$deleted, revision=revision+1
             WHERE id=$id;
             """;
+        // BindReminder already binds $id. Binding it twice made every update fail at runtime.
         BindReminder(cmd, r);
-        cmd.Parameters.AddWithValue("$id", r.Id);
         cmd.ExecuteNonQuery();
 
         // Regenerate occurrences: delete future uncompleted, regenerate.

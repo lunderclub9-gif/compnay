@@ -20,7 +20,7 @@ public static class ReminderEndpoints
             var v = Auth(context, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
             var items = store.List(v.Value.UserId, from, to);
-            return Results.Ok(items.Select(ToDto).ToList());
+            return Results.Ok(items.Select(item => ToDto(store, item)).ToList());
         });
 
         group.MapPost("/reminders", (HttpContext context, ReminderCreateRequest request) =>
@@ -46,7 +46,8 @@ public static class ReminderEndpoints
                 UpdatedAtUtc = DateTimeOffset.UtcNow,
             };
             store.Create(reminder);
-            return Results.Ok(ToDto(reminder));
+            store.BumpSyncRevision(reminder.Id);
+            return Results.Ok(ToDto(store, reminder));
         });
 
         group.MapGet("/reminders/{id}", (string id, HttpContext context) =>
@@ -55,7 +56,7 @@ public static class ReminderEndpoints
             if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
             var r = store.Get(id);
             if (r is null || r.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(ToDto(r));
+            return Results.Ok(ToDto(store, r));
         });
 
         group.MapPut("/reminders/{id}", (string id, HttpContext context, ReminderUpdateRequest request) =>
@@ -86,7 +87,8 @@ public static class ReminderEndpoints
                 Revision = existing.Revision,
             };
             store.Update(updated);
-            return Results.Ok(ToDto(updated));
+            store.BumpSyncRevision(updated.Id);
+            return Results.Ok(ToDto(store, updated));
         });
 
         group.MapDelete("/reminders/{id}", (string id, HttpContext context) =>
@@ -96,6 +98,7 @@ public static class ReminderEndpoints
             var existing = store.Get(id);
             if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Delete(id);
+            store.BumpSyncRevision(id);
             return Results.NoContent();
         });
 
@@ -106,8 +109,9 @@ public static class ReminderEndpoints
             var existing = store.Get(id);
             if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Complete(id);
+            store.BumpSyncRevision(id);
             var r = store.Get(id);
-            return r is null ? Results.NotFound() : Results.Ok(ToDto(r));
+            return r is null ? Results.NotFound() : Results.Ok(ToDto(store, r));
         });
 
         group.MapPost("/reminders/{id}/snooze", (string id, HttpContext context, SnoozeRequest request) =>
@@ -117,8 +121,9 @@ public static class ReminderEndpoints
             var existing = store.Get(id);
             if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
             store.Snooze(id, request.UntilUtc);
+            store.BumpSyncRevision(id);
             var r = store.Get(id);
-            return r is null ? Results.NotFound() : Results.Ok(ToDto(r));
+            return r is null ? Results.NotFound() : Results.Ok(ToDto(store, r));
         });
 
         group.MapGet("/occurrences", (HttpContext context, DateTimeOffset from, DateTimeOffset to) =>
@@ -134,7 +139,7 @@ public static class ReminderEndpoints
             var v = Auth(context, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ReminderRead)) return Forbidden();
             var items = store.Calendar(v.Value.UserId, from, to);
-            return Results.Ok(items.Select(ToDto).ToList());
+            return Results.Ok(items.Select(item => ToDto(store, item)).ToList());
         });
     }
 
@@ -153,8 +158,8 @@ public static class ReminderEndpoints
     private static IResult Unauth() => Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
     private static IResult Forbidden() => Results.Json(new ApiError(ErrorCodes.Forbidden, "Permission refusée."), statusCode: 403);
 
-    private static ReminderDto ToDto(Reminder r) => new(
+    private static ReminderDto ToDto(ReminderStore store, Reminder r) => new(
         r.Id, r.UserId, r.Title, r.Description, r.Category, (int)r.Priority, r.DueAtUtc,
         r.RecurrenceRule, r.AssignedUserId, r.CreatedByUserId, r.CompletedAtUtc, r.SnoozedUntilUtc,
-        r.CreatedAtUtc, r.UpdatedAtUtc);
+        r.CreatedAtUtc, r.UpdatedAtUtc, store.SyncRevision(r.Id));
 }

@@ -32,7 +32,8 @@ public sealed record ReminderDto(
     DateTimeOffset? CompletedAtUtc,
     DateTimeOffset? SnoozedUntilUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    long Revision = 0);
 
 public sealed record ReminderOccurrenceDto(
     string Id,
