@@ -16,6 +16,9 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE entityType = :type AND entityId = :entityId")
     suspend fun countForEntity(type: String, entityId: String): Int
 
+    @Query("SELECT DISTINCT entityId FROM outbox WHERE entityType = :type")
+    suspend fun pendingEntityIds(type: String): List<String>
+
     @Query("SELECT * FROM outbox WHERE entityType = :type AND entityId = :entityId ORDER BY createdAtUtc ASC LIMIT 1")
     suspend fun firstForEntity(type: String, entityId: String): OutboxEntity?
 
