@@ -69,7 +69,6 @@
                                 Interactive="no" />
                 <ServiceControl Id="ServiceControl"
                                 Name="CompanyGuardService"
-                                Start="install"
                                 Stop="both"
                                 Remove="uninstall"
                                 Wait="yes" />
