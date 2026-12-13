@@ -30,9 +30,12 @@ public sealed class StartupState
 
     public bool NotificationPipeReady { get; set; }
 
+    /// <summary>Whether local notifier IPC is configured and required for this installation.</summary>
+    public bool NotificationPipeRequired { get; set; } = true;
+
     public string? Detail { get; set; }
 
-    public bool Ready => DatabaseReady && CertificateReady && DataKeyReady && NotificationPipeReady;
+    public bool Ready => DatabaseReady && CertificateReady && DataKeyReady && (!NotificationPipeRequired || NotificationPipeReady);
 
     public string Status => Ready ? "ok" : "degraded";
 
