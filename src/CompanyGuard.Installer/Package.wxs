@@ -144,7 +144,7 @@
             </Component>
         </ComponentGroup>
 
-        <Launch Condition="Installed OR VersionNT &gt;= 1000" Message="COMPANY GUARD nécessite Windows 10 ou Windows 11." />
+        <!-- Runtime compatibility is enforced by the bundled .NET 10 application; VersionNT is compatibility-shimmed on current Windows Server runners. -->
 
         <!-- Data is never deleted by the uninstaller. The runbook explains how to remove it. -->
         <Property Id="ARPNOREMOVE" Value="0" />
