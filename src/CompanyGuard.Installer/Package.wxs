@@ -128,17 +128,15 @@
         <ComponentGroup Id="Acls">
             <Component Id="InstallFolderAcl" Directory="INSTALLFOLDER" Guid="*">
                 <CreateFolder>
-                    <Permission User="Administrators" GenericAll="yes" />
-                    <Permission User="NT SERVICE\CompanyGuardService" Read="yes" GenericExecute="yes" />
-                    <Permission User="Users" Read="yes" GenericExecute="yes" />
+                    <!-- Use the deterministic service SID; MSI cannot resolve a virtual account before ServiceInstall creates it. -->
+                    <PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200A9;;;S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045)(A;OICI;0x1200A9;;;BU)" />
                 </CreateFolder>
                 <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="InstallFolderAcl" Type="integer" Value="1" KeyPath="yes" />
             </Component>
             <Component Id="DataRootAcl" Directory="DATAROOTFOLDER" Guid="*" Permanent="yes">
                 <CreateFolder>
-                    <Permission User="SYSTEM" GenericAll="yes" />
-                    <Permission User="Administrators" GenericAll="yes" />
-                    <Permission User="NT SERVICE\CompanyGuardService" GenericAll="yes" />
+                    <!-- SYSTEM, administrators, and the virtual service SID only. -->
+                    <PermissionEx Sddl="D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045)" />
                 </CreateFolder>
                 <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="DataRoot" Type="string" Value="[DATAROOTFOLDER]" KeyPath="yes" />
             </Component>
