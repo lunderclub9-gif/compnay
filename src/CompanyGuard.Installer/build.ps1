@@ -49,7 +49,7 @@ if ($SkipInstaller) {
 Write-Host '3/4 Génération du paquet WiX'
 Push-Location $PSScriptRoot
 try {
-    wix build -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi') Package.wxs
+    wix build -ext WixToolset.Firewall.wixext -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi') Package.wxs
     if ($LASTEXITCODE -ne 0) { throw 'La génération WiX a échoué.' }
 }
 finally {
