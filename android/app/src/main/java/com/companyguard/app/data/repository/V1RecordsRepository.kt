@@ -117,7 +117,6 @@ class V1RecordsRepository(
                 val response = result.getOrThrow()
                 if (response.isSuccessful && response.body() != null) {
                     val values = response.body()!!
-                    local.clearType(type)
                     local.upsertAll(values.map { value ->
                         V1RecordEntity(type, idOf(value), titleOf(value), summaryOf(value), gson.toJson(value), revisionOf(value), Instant.now().toString())
                     })
