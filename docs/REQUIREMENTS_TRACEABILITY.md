@@ -82,8 +82,8 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Reminders and local notifications | IMPLEMENTED (partial) | `RemindersScreen`, `NotificationWorker` per-reminder. |
 | Tasks and calendar | NOT RUN | Not implemented. |
 | Document access and downloads | NOT RUN | Not implemented. |
-| Offline local data | IMPLEMENTED | Room reminders, outbox, sync state, conflicts (schema v3, conflict reason); schema still unencrypted at rest. |
-| Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences` for session and server settings. |
+| Offline local data | IMPLEMENTED | Room reminders, outbox, sync state, conflicts (schema v3, conflict reason); the database is SQLCipher-encrypted at rest and a plain database is converted on upgrade. |
+| Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences` for session, server settings and the database passphrase; AES-256-GCM Keystore key for local files. |
 | Background synchronization | IMPLEMENTED | `SyncWorker` runs pull-then-push with network constraint and exponential backoff. |
 | Outbox for offline changes | IMPLEMENTED | Room `outbox` table with UUIDv7 ids and idempotency keys; unsupported rows dead-letter with a visible reason. |
 | Device management and logout | IMPLEMENTED | Local-first logout, remote revocation best effort, session-expiry redirect. |

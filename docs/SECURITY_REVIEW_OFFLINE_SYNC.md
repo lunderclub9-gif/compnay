@@ -139,6 +139,27 @@ acceptance and performance results are not claimed.
   trash purge (server housekeeping across all trashed documents). Backup and restore screens
   also need the service.
 
+### 2.4 Android local data encryption at rest
+
+- The Room database (`reminders`, `outbox`, `sync_conflict`, `sync_state`) is now a SQLCipher
+  file (`AppDatabaseFactory`). The whole file is encrypted, so the outbox JSON is encrypted too.
+- The SQLCipher passphrase is 32 random bytes, written as 64 hexadecimal characters, and kept
+  only in Keystore-backed `EncryptedSharedPreferences` (`DatabaseKeyStore`). Without the Android
+  Keystore key of the device the file cannot be read.
+- A database written by an older, unencrypted version is converted once by `sqlcipher_export`
+  before Room opens it. The plaintext file and its journals are removed after the export.
+- If the stored key no longer matches the file, the file is renamed to
+  `companyguard.db.unreadable-<time>` instead of being deleted, and a new encrypted database is
+  created.
+- Local files use AES-256-GCM (`AesGcmBox`) with a non-exportable Android Keystore key
+  (`KeystoreKeyProvider`). `EncryptedFileStore` writes each pending upload as ciphertext with an
+  atomic rename. The Android app has no document upload screen yet, so no pending-upload file is
+  written by the current UI; the store is ready for it.
+- The JVM tests prove the format: a sealed payload does not contain the business text, a wrong
+  key fails, a modified or truncated file fails, and the database header check separates plain
+  SQLite from encrypted data. The on-device test (`DatabaseEncryptionTest`) checks the real
+  database file and the wrong-key case; it needs a phone or an emulator.
+
 ## 3. Evidence
 
 | Check | Result | Command |
@@ -149,7 +170,7 @@ acceptance and performance results are not claimed.
 | Sync tests | 16 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, invalid payload, direct write revision, reminder create/complete/snooze, task complete with idempotent replay, document trash/restore/conflict, contract renew endpoint, and create/update/conflict/delete round-trips for task, contract, document and asset) |
 | Drain integration tests | 3 passed | `OfflineDrainIntegrationTests`: pending upload drains over HTTP and removes the pending file; a second drain finds the SHA-256 on the server and creates no duplicate; queued task create+complete survives an unreachable server and replays on reconnect; queued document trash replays with its base revision. |
 | Windows outbox tests | 12 passed | `OfflineSyncServiceTests` (7) and `PendingUploadStoreTests` (5: copy+hash, ordering, removal, damaged manifest, missing file) |
-| Android unit tests | 13 passed | `./gradlew :app:testDebugUnitTest` (`ServerEndpoint` 9, `OutboxPolicy` 4) |
+| Android unit tests | 21 passed | `./gradlew :app:testDebugUnitTest` (`ServerEndpoint` 9, `OutboxPolicy` 4, `AtRestEncryption` 8) |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
 | Full Windows solution | `CompanyGuard.slnx` compiles with `EnableWindowsTargeting=true`; packaging the Notifier MSIX fails on Linux (no Windows SDK `PriGen`) | `dotnet build CompanyGuard.slnx -p:EnableWindowsTargeting=true` |
 
@@ -159,8 +180,9 @@ acceptance and performance results are not claimed.
 2. Real Android phone against the Windows service over LAN: no device available.
 3. Certificate pinning against the service certificate: the fingerprint flow exists, but it was
    not exercised against the real private CA.
-4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
-   server settings use the Keystore. This remains a gap.
+4. Encrypted local data: the Android database is now a SQLCipher file keyed from the Android
+   Keystore, and pending-upload files use AES-256-GCM with a Keystore key. The on-device proof
+   (`DatabaseEncryptionTest`) needs a phone or an emulator and was not run here.
 5. Performance on a 4 GB / N100 machine: not measured.
 6. Document binary download/open and the global trash purge still need the service; they show a French message. Document binary upload is queued as a local pending file, not through the JSON push channel.
 7. The drain integration tests use the real HTTPS endpoints with the fixture certificate; a Windows WPF run and a real Android device were still not possible.

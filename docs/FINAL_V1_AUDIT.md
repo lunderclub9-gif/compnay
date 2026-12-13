@@ -59,7 +59,7 @@ D1, D3, D4, D5, D6, D7 respected. D2 remains pending.
 3. No N100 / 4 GB test machine.  
 4. Production signing key unavailable.  
 5. D2 pending owner approval.  
-6. The Android Room database is not encrypted at rest; pending upload files and the JSON outbox are not encrypted either. Document download/open and the global trash purge are online-only.  
+6. The Android database (reminders, outbox, conflicts) is encrypted at rest with SQLCipher, and local files use AES-256-GCM with an Android Keystore key. The on-device encryption test cannot run without a phone or an emulator. Document download/open and the global trash purge are online-only.  
 7. The Notifier MSIX package cannot be built on Linux (no Windows SDK); the desktop app builds and its unit tests run.  
 
 See `docs/SECURITY_REVIEW_OFFLINE_SYNC.md` for the verified findings and fixes.

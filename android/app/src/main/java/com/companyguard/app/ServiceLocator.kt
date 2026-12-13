@@ -1,13 +1,15 @@
 package com.companyguard.app
 
 import android.content.Context
-import androidx.room.Room
 import com.companyguard.app.data.api.ApiService
 import com.companyguard.app.data.local.AppDatabase
+import com.companyguard.app.data.local.AppDatabaseFactory
 import com.companyguard.app.data.repository.AuthRepository
 import com.companyguard.app.data.repository.ConnectionDiagnostics
 import com.companyguard.app.data.repository.ReminderRepository
 import com.companyguard.app.data.repository.SyncRepository
+import com.companyguard.app.data.security.DatabaseKeyStore
+import com.companyguard.app.data.security.EncryptedFileStore
 import com.companyguard.app.data.security.SecureSettingsStore
 
 /**
@@ -19,11 +21,13 @@ object ServiceLocator {
 
     val settings: SecureSettingsStore by lazy { SecureSettingsStore(appContext) }
 
+    /** Encrypted with SQLCipher; the passphrase lives in the Keystore-backed key store. */
     private val database: AppDatabase by lazy {
-        Room.databaseBuilder(appContext, AppDatabase::class.java, "companyguard.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
-            .build()
+        AppDatabaseFactory.build(appContext, DatabaseKeyStore(appContext).passphrase())
     }
+
+    /** Local files (pending uploads) encrypted with an Android Keystore key. */
+    val pendingUploadStore: EncryptedFileStore by lazy { EncryptedFileStore(appContext) }
 
     @Volatile
     private var cachedApi: ApiService? = null
