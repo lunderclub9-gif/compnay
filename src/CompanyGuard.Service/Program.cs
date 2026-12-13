@@ -78,6 +78,7 @@ var options = new ServiceHostOptions
     DnsNames = ["localhost", Environment.MachineName.ToLowerInvariant()],
     IpAddresses = [IPAddress.Loopback],
     NotificationPipeUserSid = notificationUserSid,
+    EnableNotificationPipe = notificationUserSid is not null,
     ServiceAccount = OperatingSystem.IsWindows() ? AclHardener.CurrentAccountName() : null,
 };
 
