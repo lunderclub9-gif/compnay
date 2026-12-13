@@ -46,15 +46,15 @@ public static class BackupEndpoints
             var tempDb = Path.Combine(Path.GetTempPath(), $"companyguard-snapshot-{backupId}.db");
             try
             {
-                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
+                // Keep snapshot connections out of the process-wide pool. Clearing all
+                // pools here can invalidate unrelated requests running in parallel.
+                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile};Pooling=False"))
                 using (var dest = new SqliteConnection($"Data Source={tempDb};Pooling=False"))
                 {
                     source.Open();
                     dest.Open();
                     source.BackupDatabase(dest);
                 }
-                // Release any pooled handle to the snapshot before reading/deleting it.
-                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
                 // Build plain zip in temp.
                 var tempZip = Path.Combine(Path.GetTempPath(), $"companyguard-{backupId}.zip");
@@ -211,14 +211,13 @@ public static class BackupEndpoints
                 var safetyDir = Path.Combine(paths.Root, "restore-safety");
                 Directory.CreateDirectory(safetyDir);
                 var safetyDb = Path.Combine(safetyDir, $"pre-restore-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}.db");
-                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile}"))
+                using (var source = new SqliteConnection($"Data Source={paths.DatabaseFile};Pooling=False"))
                 using (var dest = new SqliteConnection($"Data Source={safetyDb};Pooling=False"))
                 {
                     source.Open();
                     dest.Open();
                     source.BackupDatabase(dest);
                 }
-                Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             }
             catch
             {
