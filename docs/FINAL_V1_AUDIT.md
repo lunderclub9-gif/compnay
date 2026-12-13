@@ -9,7 +9,8 @@ Base : `39d685fbd06672ea5325ca402ad2f65733bdc42a` (`feature/company-guard-offlin
 - `main` observée à `07bd8467ae2bbaccde9df8b0551ad197cf1b7195` et non modifiée.
 - `feature/company-guard-v1-complete` observée à `8a73cfe11bcc58b47459e8898f45d19b7a6b558a`.
 - La branche finale a été créée sans réécrire ni supprimer de branche existante.
-- Aucun commit ni push n’a encore été effectué sur la branche finale dans ce sandbox.
+- La branche finale contient désormais les correctifs incrémentaux publiés après la création :
+  `2a96119`, `51516e5`, `4339ceb`, `055c1e9`, `eb7c45f` et `ede560c`.
 
 ## 2. État réel
 
@@ -29,6 +30,13 @@ Windows et de récupération inter-machine restent à exécuter.
 
 - Documentation Android corrigée : Gradle est présent, l’Android SDK est le blocage réel.
 - README mis à jour avec la branche, la base et les limites de validation.
+- Authentification Android durcie : logout local immédiat et révocation distante différée
+  rejouée au retour réseau.
+- Synchronisation durcie : séquences transactionnelles, déduplication des suppressions,
+  conflits conservés, curseur Android protégé et payloads Windows conservés en dead-letter.
+- Sauvegarde durcie dans `ede560c` : les snapshots utilisent des connexions SQLite non
+  poolées et ne nettoient plus le pool global, ce qui évite d’invalider des requêtes
+  parallèles.
 - Marqueurs persistants de livraison ajoutés aux notifications Android. Un redémarrage,
   un retry WorkManager ou l’exécution horaire ne redélivre plus le même rappel; une nouvelle
   date d’échéance crée volontairement une nouvelle possibilité de notification.
@@ -39,7 +47,7 @@ Windows et de récupération inter-machine restent à exécuter.
 | --- | --- | --- |
 | État Git et branches distantes | PASSÉ | branches et commits inspectés |
 | PR GitHub | PASSÉ | PR #8 fusionnée; PR #2, #3 et #4 ouvertes |
-| CI GitHub branche source | PASSÉ | runs 70 à 76 réussis |
+| CI GitHub branche finale | PARTIELLEMENT PASSÉ | runs des commits `4339ceb`, `055c1e9` et `ede560c` réussis; `51516e5` a échoué sur le round-trip backup avant `ede560c` |
 | Tests .NET dans ce sandbox | NON EXÉCUTÉ | `dotnet: command not found` |
 | Tests/build Android dans ce sandbox | NON EXÉCUTÉ | `SDK location not found` |
 | Tests Android sur appareil/émulateur | NON EXÉCUTÉ | matériel absent |
@@ -47,8 +55,9 @@ Windows et de récupération inter-machine restent à exécuter.
 | Mesures N100 / 4 Go RAM | NON MESURÉ | matériel absent |
 | Signature de production | BLOQUÉ | clé non fournie |
 
-Les résultats CI publics disponibles concernent la branche source; ils ne valident pas
-encore les modifications locales de cette branche finale.
+Le run `49149385460` sur `ede560c` est réussi sur Windows et Linux. Il valide la
+compilation et les tests automatisés .NET disponibles, mais ne remplace pas les
+validations Android, matérielles et de signature listées ci-dessous.
 
 ## 5. Décision de release
 
