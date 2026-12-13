@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>CompanyGuard.Desktop</RootNamespace>
     <AssemblyName>CompanyGuard.Desktop</AssemblyName>
+    <ApplicationIcon>Resources\companyguard.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
