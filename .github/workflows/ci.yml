@@ -138,7 +138,7 @@ jobs:
         run: ./src/CompanyGuard.Installer/build.ps1
       - name: Install, verify, and uninstall MSI on Windows runner
         shell: pwsh
-        run: ./scripts/ci-smoke-test-installer.ps1
+        run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/scripts/ci-smoke-test-installer.ps1"
       - name: Generate MSI SHA-256 checksum
         shell: pwsh
         run: Get-FileHash src/CompanyGuard.Installer/COMPANY-GUARD-Setup.msi -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  COMPANY-GUARD-Setup.msi" } | Set-Content src/CompanyGuard.Installer/COMPANY-GUARD-Setup.msi.sha256
