@@ -18,6 +18,17 @@ if ($install.ExitCode -notin @(0, 3010)) {
 
 try {
     $service = Get-Service -Name 'CompanyGuardService' -ErrorAction Stop
+    try {
+        Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
+    }
+    catch {
+        Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+            Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'CompanyGuard|\.NET Runtime|Application Error' } |
+            Select-Object TimeCreated, ProviderName, Id, Message | Format-List
+        throw
+    }
     $deadline = (Get-Date).AddSeconds(30)
     while ($service.Status -ne 'Running' -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 1
