@@ -6,8 +6,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ReminderEntity::class, OutboxEntity::class, SyncStateEntity::class, SyncConflictEntity::class],
-    version = 3,
+    entities = [ReminderEntity::class, OutboxEntity::class, SyncStateEntity::class, SyncConflictEntity::class, V1RecordEntity::class],
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -15,6 +15,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun outboxDao(): OutboxDao
     abstract fun syncStateDao(): SyncStateDao
     abstract fun syncConflictDao(): SyncConflictDao
+    abstract fun v1RecordDao(): V1RecordDao
 
     companion object {
         /** Adds the revision column and the offline sync tables without losing local data. */
@@ -42,6 +43,18 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE sync_conflict ADD COLUMN reason TEXT")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS v1_record (" +
+                        "entityType TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, " +
+                        "summary TEXT, payloadJson TEXT NOT NULL, revision INTEGER NOT NULL, " +
+                        "updatedAtUtc TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(entityType, id))"
+                )
             }
         }
     }

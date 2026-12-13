@@ -65,7 +65,7 @@ object ServiceLocator {
     }
 
     val v1RecordsRepository: com.companyguard.app.data.repository.V1RecordsRepository by lazy {
-        com.companyguard.app.data.repository.V1RecordsRepository(authRepository, ::apiService)
+        com.companyguard.app.data.repository.V1RecordsRepository(authRepository, ::apiService, database.v1RecordDao())
     }
 
     val syncRepository: SyncRepository by lazy {
