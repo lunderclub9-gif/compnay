@@ -54,7 +54,13 @@ acceptance and performance results are not claimed.
 ### 2.3 Android sync engine
 
 - Room schema v2 adds `outbox`, `sync_state` and `sync_conflict`; migration `1 → 2` keeps
-  existing reminders.
+  existing reminders. Schema v3 adds `sync_conflict.reason` via `MIGRATION_2_3`.
+- `OutboxPolicy` lists the entity types and operations the engine can send
+  (`reminder`, `task`, `contract`, `document`, `asset` × `create`, `update`, `delete`). A queued
+  row outside that list is never skipped silently: it is written to `sync_conflict` with a
+  French reason and removed from the outbox in the same run, so it surfaces to the user.
+- After a run with conflicts or unsupported rows, the reminder screen shows
+  "N modification(s) n'ont pas été synchronisées…" instead of a silent success.
 - Writes are local-first: the reminder is stored, then an outbox row with a UUIDv7 entity id,
   a UUIDv7 idempotency key and the base revision.
 - `SyncRepository.sync()` pulls pages of 500, applies tombstones, advances the watermark after
@@ -75,6 +81,10 @@ acceptance and performance results are not claimed.
 - Pull filters by the caller's read permissions and returns the entity revision.
 - Push checks create/update/delete permission per entity type, requires an idempotency key,
   limits the batch to 200 operations, and rejects unknown entity types and operations.
+- `SyncEntityApplier` materialises every accepted operation into the business tables through
+  `ReminderStore` / `RecordStore` with the same validation and revision bump as the online
+  endpoints, for reminder, task, contract, document and asset. Delete removes the row and
+  writes a tombstone; the per-entity sync revision advances on every accepted change.
 - Revocation writes `device_revocation`; sync checks both that table and the device row.
 - Watermarks and device last-seen are updated on pull and push.
 
@@ -96,17 +106,20 @@ acceptance and performance results are not claimed.
     a dead-letter list after a bounded number of attempts, with its payload kept.
   - The main window drains the queue at startup and every 2 minutes. The result is shown in the
     sidebar as French status text; it never opens a dialog and never stops the app.
-  - Wired local writes: create, update and delete of a reminder are stored in the outbox when
-    the service is unreachable, with a message that they will sync automatically. Update and
-    delete carry the `Revision` sent by the server, so a stale edit becomes a conflict instead
-    of an overwrite.
-  - Direct reminder writes now bump `sync_entity_revision` and the reminder DTO exposes that
-    revision, so the revision an offline client stores matches the server's conflict check.
-- The service now writes pushed reminder operations into the `reminder` table through
-  `ReminderStore`, so a replayed offline reminder appears in the Windows list and gets its
-  occurrences. Before this change, a pushed reminder existed only in `change_log`.
-- Limit still open: reminder complete and snooze, and all task, contract, document and asset
-  writes still call the service directly and need it reachable; they are not queued yet.
+  - Wired local writes: when the service is unreachable, these are stored in the outbox with a
+    message that they will sync automatically, each with the server revision it was based on:
+    reminder create/update/delete, reminder complete and snooze, and create/update/delete for
+    task, contract, document (metadata) and asset. Update and delete carry `Revision` from the
+    DTO, so a stale edit becomes a conflict instead of an overwrite.
+  - Direct writes to reminders and to the four record types now bump `sync_entity_revision`, and
+    their DTOs expose that revision, so the revision an offline client stores matches the
+    server's conflict check.
+- The service writes pushed operations into the business tables through `SyncEntityApplier`,
+  so a replayed offline write appears in the Windows and Android lists. Before this change, a
+  pushed reminder existed only in `change_log`.
+- Still direct (not queued): document binary upload/download, document trash/restore/purge,
+  contract renew, task complete, and server-side backup/restore screens. These need the service
+  and say so when it is unreachable.
 
 ## 3. Evidence
 
@@ -114,11 +127,12 @@ acceptance and performance results are not claimed.
 | --- | --- | --- |
 | .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
 | Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
-| .NET tests | 108 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
-| New sync tests | 8 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, reminder materialization, invalid payload, direct write revision and update) |
+| .NET tests | 113 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| Sync tests | 13 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, invalid payload, direct write revision, reminder create/complete/snooze, and create/update/conflict/delete round-trips for task, contract, document and asset) |
 | Windows outbox tests | 7 passed | `OfflineSyncServiceTests` (restart-and-drain, transient retry, exception, replay, dead letter, conflict, invalid operation) |
-| Android unit tests | 9 passed | `./gradlew :app:testDebugUnitTest` |
+| Android unit tests | 13 passed | `./gradlew :app:testDebugUnitTest` (`ServerEndpoint` 9, `OutboxPolicy` 4) |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
+| Full Windows solution | `CompanyGuard.slnx` compiles with `EnableWindowsTargeting=true`; packaging the Notifier MSIX fails on Linux (no Windows SDK `PriGen`) | `dotnet build CompanyGuard.slnx -p:EnableWindowsTargeting=true` |
 
 ## 4. Not verified
 
@@ -129,5 +143,6 @@ acceptance and performance results are not claimed.
 4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
    server settings use the Keystore. This remains a gap.
 5. Performance on a 4 GB / N100 machine: not measured.
-6. Reminder complete and snooze, and other record writes, still need the service; they are not queued on Windows.
+6. Document binary upload/download, document trash/restore/purge, contract renew and task complete still need the service; they are not queued on Windows.
 7. The desktop drain was compiled and unit tested but not run in a WPF window on Windows.
+8. The Notifier MSIX package cannot be produced on Linux; the desktop app itself builds with `EnableWindowsTargeting=true`.

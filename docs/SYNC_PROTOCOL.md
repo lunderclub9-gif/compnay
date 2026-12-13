@@ -15,10 +15,13 @@
    interrupted run resumes without a gap.
 3. Do not apply a pulled change for an entity that still has a pending outbox row.
 4. Push: `POST /api/v1/sync/push?deviceId=<id>` with up to 100 operations.
-5. For each result: accepted → update local revision and delete the outbox row; conflict →
+5. Before sending, check each row against `OutboxPolicy` (types `reminder`, `task`, `contract`,
+   `document`, `asset`; operations `create`, `update`, `delete`). An unsupported row goes to
+   `sync_conflict` with a French `reason` and is removed from the outbox; it is never skipped.
+6. For each result: accepted → update local revision and delete the outbox row; conflict →
    record `sync_conflict`, apply the server state locally, delete the outbox row; error →
-   retry with backoff, bounded attempts.
-6. Repeat until nothing is pending. No polling: WorkManager runs the sync every 15 minutes,
+   retry with backoff, bounded attempts (then dead-letter with the server error).
+7. Repeat until nothing is pending. No polling: WorkManager runs the sync every 15 minutes,
    after login, and when the device regains network.
 
 ## Windows durable outbox
@@ -31,9 +34,12 @@
   removes an entry only after `Accepted = true`.
 - Network failure, timeout and 5xx keep every entry and show a French status text. Conflicts and
   permanent refusals move to a dead-letter list with the payload kept.
-- Reminder create, update and delete enqueue automatically. Update and delete use the
-  revision from `ReminderDto.Revision`; a stale revision becomes a conflict. Reminder complete
-  and snooze, and other record writes, still call the service directly.
+- Queued automatically when the service is unreachable: reminder create/update/delete,
+  reminder complete and snooze, and create/update/delete for task, contract, document metadata
+  and asset. Each entry records the DTO `Revision` it was based on; a stale revision becomes a
+  conflict.
+- Still direct (not queued): document binary upload/download, document trash/restore/purge,
+  contract renew and task complete.
 
 ## Operations
 

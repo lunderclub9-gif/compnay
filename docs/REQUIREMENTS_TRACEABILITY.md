@@ -1,8 +1,7 @@
 # COMPANY GUARD — Requirements Traceability
 
-Date: 12 December 2026  
-Branch: `feature/company-guard-v1-complete`  
-Verified commit: `74e96a9` plus local completion changes  
+Date: 13 December 2026  
+Branch: `feature/company-guard-offline-sync-hardening`  
 Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOCKED
 
 ## 1. Product scope
@@ -83,10 +82,10 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Reminders and local notifications | IMPLEMENTED (partial) | `RemindersScreen`, `NotificationWorker` per-reminder. |
 | Tasks and calendar | NOT RUN | Not implemented. |
 | Document access and downloads | NOT RUN | Not implemented. |
-| Offline local data | IMPLEMENTED | Room reminders, outbox, sync state and conflicts (schema v2). |
+| Offline local data | IMPLEMENTED | Room reminders, outbox, sync state, conflicts (schema v3, conflict reason); schema still unencrypted at rest. |
 | Android Keystore | IMPLEMENTED | `EncryptedSharedPreferences` for session and server settings. |
 | Background synchronization | IMPLEMENTED | `SyncWorker` runs pull-then-push with network constraint and exponential backoff. |
-| Outbox for offline changes | IMPLEMENTED | Room `outbox` table with UUIDv7 ids and idempotency keys. |
+| Outbox for offline changes | IMPLEMENTED | Room `outbox` table with UUIDv7 ids and idempotency keys; unsupported rows dead-letter with a visible reason. |
 | Device management and logout | IMPLEMENTED | Local-first logout, remote revocation best effort, session-expiry redirect. |
 
 ## 7. Synchronization
@@ -99,12 +98,12 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Idempotent operations | IMPLEMENTED | `idempotency_key` unique index and replay checks keyed by entity. |
 | Tombstones | IMPLEMENTED | Tombstones migration and pull merge. |
 | Retry and exponential backoff | IMPLEMENTED (Android) | `SyncWorker` returns `retry` and WorkManager backs off exponentially. |
-| Conflict detection and 409 handling | IMPLEMENTED | `sync_entity_revision` per entity; stale base revision returns `ConflictPayloadJson`. |
+| Conflict detection and 409 handling | AUTOMATED TESTED | `sync_entity_revision` per entity; stale base revision returns `ConflictPayloadJson`; `SyncEndpointTests` covers all five entity types. |
 | Permission-change handling | IMPLEMENTED | Pull filters by read permission; push checks the write permission per operation. |
 | Pull-before-push | IMPLEMENTED | `SyncRepository.sync()` pulls, then drains the outbox. |
 | Device revocation | IMPLEMENTED | `device_revocation` row written on revoke; sync refuses the device. |
 | Safe recovery after interrupted sync | IMPLEMENTED | Watermark stored after each applied page; idempotency keys make push replay safe. |
-| Windows offline queue | IMPLEMENTED (partial) | Durable atomic JSON outbox, idempotent replay, ack-only removal, retries and dead letters. Reminder create/update/delete wired; complete, snooze and other record writes still direct. |
+| Windows offline queue | IMPLEMENTED | Durable atomic JSON outbox, idempotent replay, ack-only removal, retries and dead letters. Reminder create/update/delete/complete/snooze and task/contract/document/asset create/update/delete are queued with base revisions and replay through `SyncEntityApplier`. |
 
 ## 8. Performance and acceptance
 
