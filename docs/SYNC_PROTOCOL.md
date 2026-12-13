@@ -31,8 +31,9 @@
   removes an entry only after `Accepted = true`.
 - Network failure, timeout and 5xx keep every entry and show a French status text. Conflicts and
   permanent refusals move to a dead-letter list with the payload kept.
-- Only reminder creation enqueues automatically today. Other writes still call the service
-  directly.
+- Reminder create, update and delete enqueue automatically. Update and delete use the
+  revision from `ReminderDto.Revision`; a stale revision becomes a conflict. Reminder complete
+  and snooze, and other record writes, still call the service directly.
 
 ## Operations
 

@@ -104,7 +104,7 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Pull-before-push | IMPLEMENTED | `SyncRepository.sync()` pulls, then drains the outbox. |
 | Device revocation | IMPLEMENTED | `device_revocation` row written on revoke; sync refuses the device. |
 | Safe recovery after interrupted sync | IMPLEMENTED | Watermark stored after each applied page; idempotency keys make push replay safe. |
-| Windows offline queue | IMPLEMENTED (partial) | Durable atomic JSON outbox, idempotent replay, ack-only removal, retries and dead letters. Reminder creates wired; other writes still direct. |
+| Windows offline queue | IMPLEMENTED (partial) | Durable atomic JSON outbox, idempotent replay, ack-only removal, retries and dead letters. Reminder create/update/delete wired; complete, snooze and other record writes still direct. |
 
 ## 8. Performance and acceptance
 

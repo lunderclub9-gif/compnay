@@ -22,6 +22,8 @@ acceptance and performance results are not claimed.
 | 8 | Conflict detection read `revision` from business tables that are not populated by sync, so a create followed by an update never conflicted. | `SyncEndpoints.GetRevision` | High | FIXED |
 | 9 | The push replay check matched only the idempotency key, so a key reused for a different entity could be reported as accepted. | `SyncEndpoints.cs` | Medium | FIXED |
 | 10 | No offline outbox and no pull-before-push existed on Android. | Android data layer | Critical | FIXED |
+| 11 | Every reminder update returned HTTP 500 because `ReminderStore.Update` bound the `$id` parameter twice. | `ReminderStore.Update` | Critical | FIXED |
+| 12 | A direct reminder write did not update `sync_entity_revision`, so an offline client had no revision to send as its base. | `ReminderEndpoints` | High | FIXED |
 
 ## 2. Fixes applied
 
@@ -94,15 +96,17 @@ acceptance and performance results are not claimed.
     a dead-letter list after a bounded number of attempts, with its payload kept.
   - The main window drains the queue at startup and every 2 minutes. The result is shown in the
     sidebar as French status text; it never opens a dialog and never stops the app.
-  - Wired local write: creating a reminder while the service is unreachable stores the reminder
-    in the outbox and reports that it will sync automatically. The replay uses the same
-    reminder payload as the Android client.
+  - Wired local writes: create, update and delete of a reminder are stored in the outbox when
+    the service is unreachable, with a message that they will sync automatically. Update and
+    delete carry the `Revision` sent by the server, so a stale edit becomes a conflict instead
+    of an overwrite.
+  - Direct reminder writes now bump `sync_entity_revision` and the reminder DTO exposes that
+    revision, so the revision an offline client stores matches the server's conflict check.
 - The service now writes pushed reminder operations into the `reminder` table through
   `ReminderStore`, so a replayed offline reminder appears in the Windows list and gets its
   occurrences. Before this change, a pushed reminder existed only in `change_log`.
-- Limit still open: only reminder creates enqueue automatically. Reminder updates, deletes,
-  tasks, contracts, documents and assets still call the service directly and need it reachable;
-  they are not queued yet.
+- Limit still open: reminder complete and snooze, and all task, contract, document and asset
+  writes still call the service directly and need it reachable; they are not queued yet.
 
 ## 3. Evidence
 
@@ -110,8 +114,8 @@ acceptance and performance results are not claimed.
 | --- | --- | --- |
 | .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
 | Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
-| .NET tests | 107 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
-| New sync tests | 7 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, reminder materialization, invalid payload) |
+| .NET tests | 108 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| New sync tests | 8 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, reminder materialization, invalid payload, direct write revision and update) |
 | Windows outbox tests | 7 passed | `OfflineSyncServiceTests` (restart-and-drain, transient retry, exception, replay, dead letter, conflict, invalid operation) |
 | Android unit tests | 9 passed | `./gradlew :app:testDebugUnitTest` |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
@@ -125,5 +129,5 @@ acceptance and performance results are not claimed.
 4. Encrypted Room database: the Android database is not encrypted at rest yet; only tokens and
    server settings use the Keystore. This remains a gap.
 5. Performance on a 4 GB / N100 machine: not measured.
-6. Only reminder creates are queued on Windows; other record writes still need the service.
+6. Reminder complete and snooze, and other record writes, still need the service; they are not queued on Windows.
 7. The desktop drain was compiled and unit tested but not run in a WPF window on Windows.

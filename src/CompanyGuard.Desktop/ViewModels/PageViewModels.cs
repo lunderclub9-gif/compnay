@@ -150,13 +150,14 @@ public partial class RemindersViewModel : ObservableObject
     [RelayCommand]
     private async Task UpdateAsync()
     {
-        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        var selected = SelectedReminder;
+        if (selected is null) { StatusMessage = "Sélectionnez un rappel."; return; }
         if (!TryParse(out var priority, out var dueAt, out var error)) { StatusMessage = error; return; }
         IsBusy = true;
         StatusMessage = string.Empty;
         try
         {
-            var updated = await _api.UpdateReminderAsync(SelectedReminder.Id, new ReminderUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(Category) ? null : Category, priority, dueAt, string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule, string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId));
+            var updated = await _api.UpdateReminderAsync(selected.Id, new ReminderUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(Category) ? null : Category, priority, dueAt, string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule, string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId));
             if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
             await LoadAsync();
             SelectedReminder = Reminders.FirstOrDefault(r => r.Id == updated.Id);
@@ -164,7 +165,16 @@ public partial class RemindersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Mise à jour impossible : {ex.Message}";
+            // Offline edit: queue the update with the revision the user saw, so a stale edit
+            // becomes a conflict instead of silently overwriting another device.
+            if (await TryQueueAsync("update", selected.Id, BuildPayload(priority, dueAt, selected.CompletedAtUtc is not null), selected.Revision))
+            {
+                StatusMessage = "Serveur injoignable. La modification est enregistrée localement et sera synchronisée automatiquement.";
+            }
+            else
+            {
+                StatusMessage = $"Mise à jour impossible : {ex.Message}";
+            }
         }
         finally
         {
@@ -175,12 +185,13 @@ public partial class RemindersViewModel : ObservableObject
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedReminder is null) { StatusMessage = "Sélectionnez un rappel."; return; }
+        var selected = SelectedReminder;
+        if (selected is null) { StatusMessage = "Sélectionnez un rappel."; return; }
         IsBusy = true;
         StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteReminderAsync(SelectedReminder.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            if (!await _api.DeleteReminderAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
             SelectedReminder = null;
             ClearForm();
             await LoadAsync();
@@ -188,7 +199,16 @@ public partial class RemindersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Suppression impossible : {ex.Message}";
+            if (await TryQueueAsync("delete", selected.Id, null, selected.Revision))
+            {
+                SelectedReminder = null;
+                ClearForm();
+                StatusMessage = "Serveur injoignable. La suppression est enregistrée localement et sera synchronisée automatiquement.";
+            }
+            else
+            {
+                StatusMessage = $"Suppression impossible : {ex.Message}";
+            }
         }
         finally
         {
@@ -255,6 +275,32 @@ public partial class RemindersViewModel : ObservableObject
         error = string.Empty;
         return true;
     }
+
+    private async Task<bool> TryQueueAsync(string operation, string entityId, string? payloadJson, long baseRevision)
+    {
+        if (_sync is null) return false;
+        try
+        {
+            await _sync.EnqueueAndSyncAsync("reminder", entityId, operation, payloadJson, baseRevision);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private string BuildPayload(int priority, DateTimeOffset dueAt, bool completed) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        title = Title,
+        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+        category = string.IsNullOrWhiteSpace(Category) ? null : Category,
+        priority,
+        dueAtUtc = dueAt.ToString("O"),
+        recurrenceRule = string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule,
+        assignedUserId = string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId,
+        completed,
+    });
 
     private void ClearForm()
     {
