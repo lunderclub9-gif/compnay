@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ReminderEntity::class, OutboxEntity::class, SyncStateEntity::class, SyncConflictEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,6 +35,13 @@ abstract class AppDatabase : RoomDatabase() {
                         "id TEXT NOT NULL PRIMARY KEY, entityType TEXT NOT NULL, entityId TEXT NOT NULL, " +
                         "localPayloadJson TEXT, serverPayloadJson TEXT, detectedAtUtc TEXT NOT NULL)"
                 )
+            }
+        }
+
+        /** Adds a human-readable reason to the conflict/dead-letter store. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sync_conflict ADD COLUMN reason TEXT")
             }
         }
     }

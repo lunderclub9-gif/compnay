@@ -28,7 +28,9 @@ class RemindersViewModel : ViewModel() {
         viewModelScope.launch {
             _syncing.value = true
             when (val outcome = sync.sync()) {
-                is SyncOutcome.Success -> _error.value = null
+                is SyncOutcome.Success -> _error.value = if (outcome.conflicts > 0) {
+                    "${outcome.conflicts} modification(s) n'ont pas été synchronisées (conflit ou opération non prise en charge). Ouvrez le journal des conflits."
+                } else null
                 is SyncOutcome.Offline -> _error.value = outcome.message
                 is SyncOutcome.Failed -> _error.value = outcome.message
                 SyncOutcome.NoServer -> _error.value = "Adresse du serveur non configurée."

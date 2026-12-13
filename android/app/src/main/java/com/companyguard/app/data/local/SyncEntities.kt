@@ -39,5 +39,6 @@ data class SyncConflictEntity(
     val entityId: String,
     val localPayloadJson: String?,
     val serverPayloadJson: String?,
-    val detectedAtUtc: String
+    val detectedAtUtc: String,
+    val reason: String? = null
 )

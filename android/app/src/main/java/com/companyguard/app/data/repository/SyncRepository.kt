@@ -106,12 +106,28 @@ class SyncRepository(
         val pending = outbox.pending(PUSH_BATCH_SIZE)
         if (pending.isEmpty()) return PushResult.Ok(0, 0)
 
+        // An operation the engine does not understand must not vanish. Move it to the visible
+        // conflict/dead-letter store immediately, with a reason.
+        var unsupported = 0
+        val sendable = pending.filter { item ->
+            val reason = OutboxPolicy.rejectionReason(item.entityType, item.operation)
+            if (reason == null) {
+                true
+            } else {
+                recordConflict(item, null, reason)
+                outbox.delete(item.id)
+                unsupported++
+                false
+            }
+        }
+        if (sendable.isEmpty()) return PushResult.Ok(0, unsupported)
+
         val call = auth.authorized { header ->
             api.push(
                 header,
                 auth.deviceId.value,
                 SyncPushRequest(
-                    pending.map {
+                    sendable.map {
                         SyncPushOperation(
                             entityType = it.entityType,
                             entityId = it.entityId,
@@ -137,9 +153,9 @@ class SyncRepository(
             ?: return PushResult.Stop(SyncOutcome.Failed("Réponse d'envoi invalide."))
 
         var pushed = 0
-        var conflicts = 0
+        var conflicts = unsupported
         results.forEachIndexed { index, result ->
-            val item = pending.getOrNull(index) ?: return@forEachIndexed
+            val item = sendable.getOrNull(index) ?: return@forEachIndexed
             when {
                 result.accepted -> {
                     updateLocalRevision(item, result.revision ?: item.baseRevision + 1)
@@ -147,7 +163,7 @@ class SyncRepository(
                     pushed++
                 }
                 !result.conflictPayloadJson.isNullOrBlank() -> {
-                    recordConflict(item, result.conflictPayloadJson)
+                    recordConflict(item, result.conflictPayloadJson, "Conflit de révision : la version du serveur est conservée.")
                     applyServerState(item.entityId, result.conflictPayloadJson, result.revision ?: 0)
                     outbox.delete(item.id)
                     conflicts++
@@ -157,7 +173,7 @@ class SyncRepository(
                     outbox.markAttempt(item.id, result.error)
                     if (attempts >= MAX_ATTEMPTS) {
                         // Keep the local change visible for the user instead of retrying forever.
-                        recordConflict(item, null)
+                        recordConflict(item, null, result.error ?: "Refus du serveur après $MAX_ATTEMPTS tentatives.")
                         outbox.delete(item.id)
                         conflicts++
                     }
@@ -212,7 +228,7 @@ class SyncRepository(
         dao.insert(current.copy(revision = revision))
     }
 
-    private suspend fun recordConflict(item: OutboxEntity, serverPayloadJson: String?) {
+    private suspend fun recordConflict(item: OutboxEntity, serverPayloadJson: String?, reason: String?) {
         database.syncConflictDao().insert(
             SyncConflictEntity(
                 id = Uuid7.generate(),
@@ -220,7 +236,8 @@ class SyncRepository(
                 entityId = item.entityId,
                 localPayloadJson = item.payloadJson,
                 serverPayloadJson = serverPayloadJson,
-                detectedAtUtc = Instant.now().toString()
+                detectedAtUtc = Instant.now().toString(),
+                reason = reason
             )
         )
     }
