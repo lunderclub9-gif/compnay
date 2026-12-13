@@ -9,12 +9,15 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DashboardScreen(
     onReminders: () -> Unit,
+    onV1Records: () -> Unit,
     onLogout: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
         Text("Tableau de bord", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(24.dp))
         Button(onClick = onReminders) { Text("Rappels") }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onV1Records) { Text("Tâches, calendrier, contrats, documents, actifs") }
         Spacer(Modifier.height(12.dp))
         TextButton(onClick = onLogout) { Text("Déconnexion") }
     }

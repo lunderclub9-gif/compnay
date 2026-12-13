@@ -11,6 +11,7 @@ import androidx.navigation.compose.rememberNavController
 import com.companyguard.app.ui.screens.DashboardScreen
 import com.companyguard.app.ui.screens.LoginScreen
 import com.companyguard.app.ui.screens.RemindersScreen
+import com.companyguard.app.ui.screens.V1RecordsScreen
 import com.companyguard.app.ui.viewmodel.LoginViewModel
 import com.companyguard.app.ui.viewmodel.RemindersViewModel
 
@@ -42,6 +43,7 @@ class MainActivity : ComponentActivity() {
                     }
                     DashboardScreen(
                         onReminders = { navController.navigate("reminders") },
+                        onV1Records = { navController.navigate("v1-records") },
                         onLogout = {
                             auth.logout()
                             navController.navigate("login") {
@@ -52,6 +54,9 @@ class MainActivity : ComponentActivity() {
                 }
                 composable("reminders") {
                     RemindersScreen(RemindersViewModel()) { navController.popBackStack() }
+                }
+                composable("v1-records") {
+                    V1RecordsScreen(ServiceLocator.v1RecordsRepository) { navController.popBackStack() }
                 }
             }
         }

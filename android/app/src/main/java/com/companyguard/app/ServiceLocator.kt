@@ -64,6 +64,10 @@ object ServiceLocator {
         ReminderRepository(database.reminderDao(), database.outboxDao())
     }
 
+    val v1RecordsRepository: com.companyguard.app.data.repository.V1RecordsRepository by lazy {
+        com.companyguard.app.data.repository.V1RecordsRepository(authRepository, ::apiService)
+    }
+
     val syncRepository: SyncRepository by lazy {
         SyncRepository(database, authRepository, ::apiService)
     }
