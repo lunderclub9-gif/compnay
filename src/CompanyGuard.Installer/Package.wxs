@@ -127,8 +127,8 @@
             <Component Id="InstallFolderAcl" Directory="INSTALLFOLDER" Guid="*">
                 <CreateFolder>
                     <Permission User="Administrators" GenericAll="yes" />
-                    <Permission User="NT SERVICE\CompanyGuardService" Read="yes" ReadAndExecute="yes" />
-                    <Permission User="Users" Read="yes" ReadAndExecute="yes" />
+                    <Permission User="NT SERVICE\CompanyGuardService" Read="yes" Execute="yes" />
+                    <Permission User="Users" Read="yes" Execute="yes" />
                 </CreateFolder>
                 <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="InstallFolderAcl" Type="integer" Value="1" KeyPath="yes" />
             </Component>
