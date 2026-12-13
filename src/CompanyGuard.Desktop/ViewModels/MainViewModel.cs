@@ -23,10 +23,10 @@ public sealed partial class MainViewModel : ObservableObject
         _sync = sync;
         NavigateDashboardCommand = new RelayCommand(() => CurrentView = new Views.DashboardView { DataContext = new DashboardViewModel(api) });
         NavigateRemindersCommand = new RelayCommand(() => CurrentView = new Views.RemindersView { DataContext = new RemindersViewModel(api, sync) });
-        NavigateTasksCommand = new RelayCommand(() => CurrentView = new Views.TasksView { DataContext = new TasksViewModel(api) });
-        NavigateContractsCommand = new RelayCommand(() => CurrentView = new Views.ContractsView { DataContext = new ContractsViewModel(api) });
-        NavigateDocumentsCommand = new RelayCommand(() => CurrentView = new Views.DocumentsView { DataContext = new DocumentsViewModel(api) });
-        NavigateAssetsCommand = new RelayCommand(() => CurrentView = new Views.AssetsView { DataContext = new AssetsViewModel(api) });
+        NavigateTasksCommand = new RelayCommand(() => CurrentView = new Views.TasksView { DataContext = new TasksViewModel(api, sync) });
+        NavigateContractsCommand = new RelayCommand(() => CurrentView = new Views.ContractsView { DataContext = new ContractsViewModel(api, sync) });
+        NavigateDocumentsCommand = new RelayCommand(() => CurrentView = new Views.DocumentsView { DataContext = new DocumentsViewModel(api, sync) });
+        NavigateAssetsCommand = new RelayCommand(() => CurrentView = new Views.AssetsView { DataContext = new AssetsViewModel(api, sync) });
         NavigateSearchCommand = new RelayCommand(() => CurrentView = new Views.SearchView { DataContext = new SearchViewModel(api) });
         NavigateTrashCommand = new RelayCommand(() => CurrentView = new Views.TrashView { DataContext = new TrashViewModel(api) });
         NavigateBackupCommand = new RelayCommand(() => CurrentView = new Views.BackupView { DataContext = new BackupViewModel(api) });

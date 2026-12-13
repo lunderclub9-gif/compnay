@@ -7,6 +7,34 @@ using CompanyGuard.Desktop.Services;
 
 namespace CompanyGuard.Desktop.ViewModels;
 
+/// <summary>Shared helper for the durable offline queue used by every record screen.</summary>
+internal static class OfflineQueueHelper
+{
+    public static async Task<bool> TryQueueAsync(
+        CompanyGuard.OfflineSync.OfflineSyncService? sync,
+        string entityType,
+        string operation,
+        string entityId,
+        string? payloadJson,
+        long baseRevision)
+    {
+        if (sync is null) return false;
+        try
+        {
+            await sync.EnqueueAndSyncAsync(entityType, entityId, operation, payloadJson, baseRevision);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string Serialize(object payload) => System.Text.Json.JsonSerializer.Serialize(payload);
+
+    public const string QueuedMessage = "Serveur injoignable. La modification est enregistrée localement et sera synchronisée automatiquement.";
+}
+
 public partial class DashboardViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
@@ -232,7 +260,17 @@ public partial class RemindersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Action impossible : {ex.Message}";
+            var selected = SelectedReminder;
+            var priority = int.TryParse(Priority, out var parsed) ? parsed : selected?.Priority ?? 0;
+            var due = selected?.DueAtUtc ?? DateTimeOffset.UtcNow;
+            if (selected is not null && await TryQueueAsync("update", selected.Id, BuildPayload(priority, due, true), selected.Revision))
+            {
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Action impossible : {ex.Message}";
+            }
         }
         finally
         {
@@ -257,7 +295,16 @@ public partial class RemindersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Action impossible : {ex.Message}";
+            var selected = SelectedReminder;
+            var priority = int.TryParse(Priority, out var parsed) ? parsed : selected?.Priority ?? 0;
+            if (selected is not null && await TryQueueAsync("update", selected.Id, BuildPayload(priority, selected.DueAtUtc, selected.CompletedAtUtc is not null, until), selected.Revision))
+            {
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Action impossible : {ex.Message}";
+            }
         }
         finally
         {
@@ -276,21 +323,10 @@ public partial class RemindersViewModel : ObservableObject
         return true;
     }
 
-    private async Task<bool> TryQueueAsync(string operation, string entityId, string? payloadJson, long baseRevision)
-    {
-        if (_sync is null) return false;
-        try
-        {
-            await _sync.EnqueueAndSyncAsync("reminder", entityId, operation, payloadJson, baseRevision);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private Task<bool> TryQueueAsync(string operation, string entityId, string? payloadJson, long baseRevision)
+        => OfflineQueueHelper.TryQueueAsync(_sync, "reminder", operation, entityId, payloadJson, baseRevision);
 
-    private string BuildPayload(int priority, DateTimeOffset dueAt, bool completed) => System.Text.Json.JsonSerializer.Serialize(new
+    private string BuildPayload(int priority, DateTimeOffset dueAt, bool completed, DateTimeOffset? snoozedUntil = null) => System.Text.Json.JsonSerializer.Serialize(new
     {
         title = Title,
         description = string.IsNullOrWhiteSpace(Description) ? null : Description,
@@ -300,6 +336,7 @@ public partial class RemindersViewModel : ObservableObject
         recurrenceRule = string.IsNullOrWhiteSpace(RecurrenceRule) ? null : RecurrenceRule,
         assignedUserId = string.IsNullOrWhiteSpace(AssignedUserId) ? null : AssignedUserId,
         completed,
+        snoozedUntilUtc = snoozedUntil?.ToString("O"),
     });
 
     private void ClearForm()
@@ -323,6 +360,7 @@ public partial class RemindersViewModel : ObservableObject
 public partial class TasksViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<TaskDto> Tasks { get; } = new();
     [ObservableProperty] private TaskDto? _selectedTask;
     [ObservableProperty] private string _title = string.Empty;
@@ -368,42 +406,67 @@ public partial class TasksViewModel : ObservableObject
             if (created is null) { StatusMessage = "Création refusée par le service."; return; }
             await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == created.Id); StatusMessage = "Tâche créée.";
         }
-        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = BuildPayload(priority, due, "todo");
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "task", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), payload, 0)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Création impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UpdateAsync()
     {
-        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        var selected = SelectedTask;
+        if (selected is null) { StatusMessage = "Sélectionnez une tâche."; return; }
         if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
         if (!int.TryParse(Priority, out var priority)) { StatusMessage = "Priorité invalide."; return; }
         DateTimeOffset? due = null;
         if (!string.IsNullOrWhiteSpace(DueAt)) { if (!DateTimeOffset.TryParse(DueAt, out var d)) { StatusMessage = "Date d'échéance invalide."; return; } due = d; }
-        var st = string.IsNullOrWhiteSpace(Status) ? SelectedTask.Status : Status;
+        var st = string.IsNullOrWhiteSpace(Status) ? selected.Status : Status;
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var updated = await _api.UpdateTaskAsync(SelectedTask.Id, new TaskUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(AssigneeUserId) ? null : AssigneeUserId, due, priority, st));
+            var updated = await _api.UpdateTaskAsync(selected.Id, new TaskUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(AssigneeUserId) ? null : AssigneeUserId, due, priority, st));
             if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
             await LoadAsync(); SelectedTask = Tasks.FirstOrDefault(t => t.Id == updated.Id); StatusMessage = "Tâche mise à jour.";
         }
-        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = BuildPayload(priority, due, st);
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "task", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Mise à jour impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedTask is null) { StatusMessage = "Sélectionnez une tâche."; return; }
+        var selected = SelectedTask;
+        if (selected is null) { StatusMessage = "Sélectionnez une tâche."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteTaskAsync(SelectedTask.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            if (!await _api.DeleteTaskAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
             SelectedTask = null; Title = Description = AssigneeUserId = DueAt = Status = string.Empty; Priority = "0";
             await LoadAsync(); StatusMessage = "Tâche supprimée.";
         }
-        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            if (await OfflineQueueHelper.TryQueueAsync(_sync, "task", "delete", selected.Id, null, selected.Revision))
+            {
+                SelectedTask = null; Title = Description = AssigneeUserId = DueAt = Status = string.Empty; Priority = "0";
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Suppression impossible : {ex.Message}";
+            }
+        }
         finally { IsBusy = false; }
     }
 
@@ -422,12 +485,27 @@ public partial class TasksViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
-    public TasksViewModel(CompanyGuardApiClient api) { _api = api; }
+    private string BuildPayload(int priority, DateTimeOffset? due, string status) => OfflineQueueHelper.Serialize(new
+    {
+        title = Title,
+        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+        assigneeUserId = string.IsNullOrWhiteSpace(AssigneeUserId) ? null : AssigneeUserId,
+        dueAtUtc = due?.ToString("O"),
+        priority,
+        status,
+    });
+
+    public TasksViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class ContractsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<ContractDto> Contracts { get; } = new();
     [ObservableProperty] private ContractDto? _selectedContract;
     [ObservableProperty] private string _reference = string.Empty;
@@ -468,50 +546,73 @@ public partial class ContractsViewModel : ObservableObject
         DateTimeOffset? start = null, end = null;
         if (!string.IsNullOrWhiteSpace(StartDate)) { if (!DateTimeOffset.TryParse(StartDate, out var s)) { StatusMessage = "Date de début invalide."; return; } start = s; }
         if (!string.IsNullOrWhiteSpace(EndDate)) { if (!DateTimeOffset.TryParse(EndDate, out var e)) { StatusMessage = "Date de fin invalide."; return; } end = e; }
-        int? st = null;
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var created = await _api.CreateContractAsync(new ContractCreateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, st));
+            var created = await _api.CreateContractAsync(new ContractCreateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, null));
             if (created is null) { StatusMessage = "Création refusée par le service."; return; }
             await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == created.Id); StatusMessage = "Contrat créé.";
         }
-        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = BuildPayload(start, end, null);
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "contract", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), payload, 0)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Création impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UpdateAsync()
     {
-        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        var selected = SelectedContract;
+        if (selected is null) { StatusMessage = "Sélectionnez un contrat."; return; }
         if (string.IsNullOrWhiteSpace(Reference) || string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Référence et titre sont obligatoires."; return; }
         DateTimeOffset? start = null, end = null;
         if (!string.IsNullOrWhiteSpace(StartDate)) { if (!DateTimeOffset.TryParse(StartDate, out var s)) { StatusMessage = "Date de début invalide."; return; } start = s; }
         if (!string.IsNullOrWhiteSpace(EndDate)) { if (!DateTimeOffset.TryParse(EndDate, out var e)) { StatusMessage = "Date de fin invalide."; return; } end = e; }
-        int? st = null;
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var updated = await _api.UpdateContractAsync(SelectedContract.Id, new ContractUpdateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, st));
+            var updated = await _api.UpdateContractAsync(selected.Id, new ContractUpdateRequest(Reference, Title, string.IsNullOrWhiteSpace(Parties) ? null : Parties, string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo, start, end, null));
             if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
             await LoadAsync(); SelectedContract = Contracts.FirstOrDefault(c => c.Id == updated.Id); StatusMessage = "Contrat mis à jour.";
         }
-        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            var payload = BuildPayload(start, end, string.IsNullOrWhiteSpace(Status) ? selected.Status : Status);
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "contract", "update", selected.Id, payload, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Mise à jour impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedContract is null) { StatusMessage = "Sélectionnez un contrat."; return; }
+        var selected = SelectedContract;
+        if (selected is null) { StatusMessage = "Sélectionnez un contrat."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteContractAsync(SelectedContract.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            if (!await _api.DeleteContractAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
             SelectedContract = null; Reference = Title = Parties = ContactInfo = StartDate = EndDate = Status = string.Empty;
             await LoadAsync(); StatusMessage = "Contrat supprimé.";
         }
-        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            if (await OfflineQueueHelper.TryQueueAsync(_sync, "contract", "delete", selected.Id, null, selected.Revision))
+            {
+                SelectedContract = null; Reference = Title = Parties = ContactInfo = StartDate = EndDate = Status = string.Empty;
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Suppression impossible : {ex.Message}";
+            }
+        }
         finally { IsBusy = false; }
     }
 
@@ -530,12 +631,28 @@ public partial class ContractsViewModel : ObservableObject
         finally { IsBusy = false; }
     }
 
-    public ContractsViewModel(CompanyGuardApiClient api) { _api = api; }
+    private string BuildPayload(DateTimeOffset? start, DateTimeOffset? end, string? status) => OfflineQueueHelper.Serialize(new
+    {
+        reference = Reference,
+        title = Title,
+        parties = string.IsNullOrWhiteSpace(Parties) ? null : Parties,
+        contactInfo = string.IsNullOrWhiteSpace(ContactInfo) ? null : ContactInfo,
+        startDateUtc = start?.ToString("O"),
+        endDateUtc = end?.ToString("O"),
+        status,
+    });
+
+    public ContractsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class DocumentsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<DocumentDto> Documents { get; } = new();
     [ObservableProperty] private DocumentDto? _selectedDocument;
     [ObservableProperty] private string _title = string.Empty;
@@ -574,38 +691,61 @@ public partial class DocumentsViewModel : ObservableObject
             if (created is null) { StatusMessage = "Création refusée par le service."; return; }
             await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == created.Id); StatusMessage = "Document créé.";
         }
-        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "document", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), BuildPayload(), 0)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Création impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UpdateAsync()
     {
-        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedDocument;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         if (string.IsNullOrWhiteSpace(Title)) { StatusMessage = "Le titre est obligatoire."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var updated = await _api.UpdateDocumentAsync(SelectedDocument.Id, new DocumentUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, string.IsNullOrWhiteSpace(Tags) ? null : Tags));
+            var updated = await _api.UpdateDocumentAsync(selected.Id, new DocumentUpdateRequest(Title, string.IsNullOrWhiteSpace(Description) ? null : Description, string.IsNullOrWhiteSpace(MimeType) ? null : MimeType, string.IsNullOrWhiteSpace(Tags) ? null : Tags));
             if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
             await LoadAsync(); SelectedDocument = Documents.FirstOrDefault(d => d.Id == updated.Id); StatusMessage = "Document mis à jour.";
         }
-        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "document", "update", selected.Id, BuildPayload(), selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Mise à jour impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedDocument is null) { StatusMessage = "Sélectionnez un document."; return; }
+        var selected = SelectedDocument;
+        if (selected is null) { StatusMessage = "Sélectionnez un document."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteDocumentAsync(SelectedDocument.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            if (!await _api.DeleteDocumentAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
             SelectedDocument = null; Title = Description = MimeType = Tags = string.Empty;
             await LoadAsync(); StatusMessage = "Document supprimé.";
         }
-        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            if (await OfflineQueueHelper.TryQueueAsync(_sync, "document", "delete", selected.Id, null, selected.Revision))
+            {
+                SelectedDocument = null; Title = Description = MimeType = Tags = string.Empty;
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Suppression impossible : {ex.Message}";
+            }
+        }
         finally { IsBusy = false; }
     }
 
@@ -703,12 +843,25 @@ public partial class DocumentsViewModel : ObservableObject
         _ => string.Empty,
     };
 
-    public DocumentsViewModel(CompanyGuardApiClient api) { _api = api; }
+    private string BuildPayload() => OfflineQueueHelper.Serialize(new
+    {
+        title = Title,
+        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+        mimeType = string.IsNullOrWhiteSpace(MimeType) ? null : MimeType,
+        tags = string.IsNullOrWhiteSpace(Tags) ? null : Tags,
+    });
+
+    public DocumentsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class AssetsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
     public ObservableCollection<AssetDto> Assets { get; } = new();
     [ObservableProperty] private AssetDto? _selectedAsset;
     [ObservableProperty] private string _name = string.Empty;
@@ -747,7 +900,7 @@ public partial class AssetsViewModel : ObservableObject
     [RelayCommand]
     private async Task CreateAsync()
     {
-        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
+                if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
         DateTimeOffset? purchase = null;
         if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
         IsBusy = true; StatusMessage = string.Empty;
@@ -757,45 +910,84 @@ public partial class AssetsViewModel : ObservableObject
             if (created is null) { StatusMessage = "Création refusée par le service."; return; }
             await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == created.Id); StatusMessage = "Bien créé.";
         }
-        catch (Exception ex) { StatusMessage = $"Création impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), BuildPayload(purchase, null), 0)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Création impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task UpdateAsync()
     {
-        if (SelectedAsset is null) { StatusMessage = "Sélectionnez un bien."; return; }
+        var selected = SelectedAsset;
+        if (selected is null) { StatusMessage = "Sélectionnez un bien."; return; }
         if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
         DateTimeOffset? purchase = null;
         if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
-        var st = string.IsNullOrWhiteSpace(Status) ? SelectedAsset.Status : Status;
+        var st = string.IsNullOrWhiteSpace(Status) ? selected.Status : Status;
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            var updated = await _api.UpdateAssetAsync(SelectedAsset.Id, new AssetUpdateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId, st));
+            var updated = await _api.UpdateAssetAsync(selected.Id, new AssetUpdateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId, st));
             if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
             await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == updated.Id); StatusMessage = "Bien mis à jour.";
         }
-        catch (Exception ex) { StatusMessage = $"Mise à jour impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "update", selected.Id, BuildPayload(purchase, st), selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Mise à jour impossible : {ex.Message}";
+        }
         finally { IsBusy = false; }
     }
 
     [RelayCommand]
     private async Task DeleteAsync()
     {
-        if (SelectedAsset is null) { StatusMessage = "Sélectionnez un bien."; return; }
+        var selected = SelectedAsset;
+        if (selected is null) { StatusMessage = "Sélectionnez un bien."; return; }
         IsBusy = true; StatusMessage = string.Empty;
         try
         {
-            if (!await _api.DeleteAssetAsync(SelectedAsset.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            if (!await _api.DeleteAssetAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
             SelectedAsset = null; Name = Description = AssetType = Identifier = PurchaseDate = RegistrationInfo = ResponsibleUserId = Status = string.Empty;
             await LoadAsync(); StatusMessage = "Bien supprimé.";
         }
-        catch (Exception ex) { StatusMessage = $"Suppression impossible : {ex.Message}"; }
+        catch (Exception ex)
+        {
+            if (await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "delete", selected.Id, null, selected.Revision))
+            {
+                SelectedAsset = null; Name = Description = AssetType = Identifier = PurchaseDate = RegistrationInfo = ResponsibleUserId = Status = string.Empty;
+                StatusMessage = OfflineQueueHelper.QueuedMessage;
+            }
+            else
+            {
+                StatusMessage = $"Suppression impossible : {ex.Message}";
+            }
+        }
         finally { IsBusy = false; }
     }
 
-    public AssetsViewModel(CompanyGuardApiClient api) { _api = api; }
+    private string BuildPayload(DateTimeOffset? purchase, string? status) => OfflineQueueHelper.Serialize(new
+    {
+        name = Name,
+        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+        assetType = AssetType,
+        identifier = string.IsNullOrWhiteSpace(Identifier) ? null : Identifier,
+        purchaseDateUtc = purchase?.ToString("O"),
+        registrationInfo = string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo,
+        responsibleUserId = string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId,
+        status = status ?? "active",
+    });
+
+    public AssetsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
 }
 
 public partial class SearchViewModel : ObservableObject
