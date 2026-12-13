@@ -324,6 +324,29 @@ public static class RecordEndpoints
             return Results.Ok(ToDto(store, t));
         });
 
+        group.MapPost("/contracts/{id}/renew", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.ContractUpdate)) return Forbidden();
+            var existing = store.GetContract(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
+            var now = DateTimeOffset.UtcNow;
+            var renewed = new Contract
+            {
+                Id = existing.Id, UserId = existing.UserId, Reference = existing.Reference, Title = existing.Title,
+                Parties = existing.Parties, ContactInfo = existing.ContactInfo,
+                StartDateUtc = existing.StartDateUtc ?? now,
+                EndDateUtc = (existing.EndDateUtc ?? now).AddYears(1),
+                Status = "active",
+                CreatedByUserId = existing.CreatedByUserId, CreatedAtUtc = existing.CreatedAtUtc, UpdatedAtUtc = now,
+                DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision,
+                OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
+            };
+            store.UpdateContract(renewed);
+            store.BumpSyncRevision("contract", id);
+            return Results.Ok(ToDto(store, renewed));
+        });
+
         // ---------- assets ----------
         group.MapGet("/assets", (HttpContext ctx) =>
         {

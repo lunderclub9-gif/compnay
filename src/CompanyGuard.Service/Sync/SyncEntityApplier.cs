@@ -265,8 +265,13 @@ public sealed class SyncEntityApplier
             DueAtUtc = payload.DueAtUtc,
             Priority = (ReminderPriority)payload.Priority,
             Status = payload.Status ?? existing?.Status ?? "todo",
-            CompletedAtUtc = existing?.CompletedAtUtc,
-            CompletedByUserId = existing?.CompletedByUserId,
+            // A completed task carries its completion stamp, like the online complete endpoint.
+            CompletedAtUtc = string.Equals(payload.Status, "done", StringComparison.OrdinalIgnoreCase)
+                ? existing?.CompletedAtUtc ?? now
+                : existing?.CompletedAtUtc,
+            CompletedByUserId = string.Equals(payload.Status, "done", StringComparison.OrdinalIgnoreCase)
+                ? existing?.CompletedByUserId ?? userId
+                : existing?.CompletedByUserId,
             CreatedByUserId = existing?.CreatedByUserId ?? userId,
             CreatedAtUtc = existing?.CreatedAtUtc ?? now,
             UpdatedAtUtc = now,
@@ -336,7 +341,11 @@ public sealed class SyncEntityApplier
             UpdatedAtUtc = now,
             DeletedAtUtc = existing?.DeletedAtUtc,
             ArchivedAtUtc = existing?.ArchivedAtUtc,
-            TrashedAtUtc = existing?.TrashedAtUtc,
+            // Trash and restore travel as an update with an explicit flag. Both are idempotent:
+            // a replay keeps the first trash timestamp and a restore clears it.
+            TrashedAtUtc = payload.Trashed is bool trashed
+                ? (trashed ? existing?.TrashedAtUtc ?? now : null)
+                : existing?.TrashedAtUtc,
             Revision = existing?.Revision ?? 1,
             OriginDeviceId = existing?.OriginDeviceId,
             ChangeSeq = existing?.ChangeSeq ?? 0,
@@ -346,7 +355,7 @@ public sealed class SyncEntityApplier
         return true;
     }
 
-    private sealed record DocumentPayload(string Title, string? Description, string? MimeType, string? Tags);
+    private sealed record DocumentPayload(string Title, string? Description, string? MimeType, string? Tags, bool? Trashed);
 
     private static bool TryParseDocument(string? payloadJson, out DocumentPayload? payload)
     {
@@ -361,7 +370,8 @@ public sealed class SyncEntityApplier
             title.Trim(),
             ReadString(root.Element, "description", "Description"),
             ReadString(root.Element, "mimeType", "mime_type"),
-            ReadString(root.Element, "tags", "Tags"));
+            ReadString(root.Element, "tags", "Tags"),
+            ReadOptionalBool(root.Element, "trashed"));
         return true;
     }
 
@@ -483,6 +493,17 @@ public sealed class SyncEntityApplier
             if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
         }
         return null;
+    }
+
+    private static bool? ReadOptionalBool(JsonElement root, string camel)
+    {
+        if (!root.TryGetProperty(camel, out var value)) return null;
+        return value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null,
+        };
     }
 
     private static bool? ReadBool(JsonElement root, string camel)

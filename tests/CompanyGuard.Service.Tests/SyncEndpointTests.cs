@@ -378,6 +378,96 @@ public sealed class SyncEndpointTests
         Assert.NotNull(reminder.SnoozedUntilUtc);
     }
 
+    [Fact]
+    public async Task PushTaskCompleteThroughUpdateStampsCompletionAndReplayIsIdempotent()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000a2";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("task", id, "create",
+            "{\"title\":\"Tâche à terminer\",\"priority\":0,\"status\":\"todo\"}", 0, "tc-create"));
+        Assert.True(create.Accepted);
+
+        var complete = new SyncPushOperation("task", id, "update",
+            "{\"title\":\"Tâche à terminer\",\"priority\":0,\"status\":\"done\"}", 1, "tc-complete");
+        var first = await PushAsync(fixture, login, complete);
+        Assert.True(first.Accepted);
+
+        var task = await GetAsync<TaskDto>(fixture, login, ApiRoutes.Tasks.Get(id));
+        Assert.Equal("done", task.Status);
+        Assert.NotNull(task.CompletedAtUtc);
+        var completedAt = task.CompletedAtUtc;
+
+        // Same idempotency key: replay must not duplicate or change the stamp.
+        var replay = await PushAsync(fixture, login, complete);
+        Assert.True(replay.Accepted);
+        Assert.Equal(first.ChangeSeq, replay.ChangeSeq);
+        var afterReplay = await GetAsync<TaskDto>(fixture, login, ApiRoutes.Tasks.Get(id));
+        Assert.Equal(completedAt, afterReplay.CompletedAtUtc);
+    }
+
+    [Fact]
+    public async Task PushDocumentTrashAndRestoreThroughUpdate()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000d2";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("document", id, "create",
+            "{\"title\":\"Document corbeille\",\"mimeType\":\"text/plain\"}", 0, "dt-create"));
+        Assert.True(create.Accepted);
+
+        var trash = await PushAsync(fixture, login, new SyncPushOperation("document", id, "update",
+            "{\"title\":\"Document corbeille\",\"mimeType\":\"text/plain\",\"trashed\":true}", 1, "dt-trash"));
+        Assert.True(trash.Accepted);
+        var trashed = await GetAsync<DocumentDto>(fixture, login, ApiRoutes.Documents.Get(id));
+        Assert.True(trashed.IsTrashed);
+
+        var stale = await PushAsync(fixture, login, new SyncPushOperation("document", id, "update",
+            "{\"title\":\"Document corbeille\",\"mimeType\":\"text/plain\",\"trashed\":false}", 0, "dt-stale"));
+        Assert.False(stale.Accepted);
+        Assert.False(string.IsNullOrWhiteSpace(stale.ConflictPayloadJson));
+
+        var restore = await PushAsync(fixture, login, new SyncPushOperation("document", id, "update",
+            "{\"title\":\"Document corbeille\",\"mimeType\":\"text/plain\",\"trashed\":false}", 2, "dt-restore"));
+        Assert.True(restore.Accepted);
+        var restored = await GetAsync<DocumentDto>(fixture, login, ApiRoutes.Documents.Get(id));
+        Assert.False(restored.IsTrashed);
+    }
+
+    [Fact]
+    public async Task ContractRenewEndpointExtendsTheEndDateAndBumpsTheRevision()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+
+        using var createRequest = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Contracts.Create))
+        {
+            Content = JsonContent.Create(new ContractCreateRequest("C-RENEW", "Contrat à renouveler", null, null,
+                new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 31, 0, 0, 0, TimeSpan.Zero), null)),
+        };
+        createRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var createResponse = await fixture.Client.SendAsync(createRequest);
+        Assert.True(createResponse.IsSuccessStatusCode, await createResponse.Content.ReadAsStringAsync());
+        var created = await createResponse.Content.ReadFromJsonAsync<ContractDto>();
+        Assert.NotNull(created);
+
+        using var renewRequest = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Contracts.Renew(created!.Id)));
+        renewRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var renewResponse = await fixture.Client.SendAsync(renewRequest);
+        Assert.True(renewResponse.IsSuccessStatusCode, await renewResponse.Content.ReadAsStringAsync());
+        var renewed = await renewResponse.Content.ReadFromJsonAsync<ContractDto>();
+
+        Assert.NotNull(renewed);
+        Assert.Equal("active", renewed!.Status);
+        Assert.Equal(new DateTimeOffset(2027, 12, 31, 0, 0, 0, TimeSpan.Zero), renewed.EndDateUtc);
+        Assert.True(renewed.Revision > created.Revision);
+    }
+
     private static async Task<SyncPushResult> PushAsync(ServiceFixture fixture, LoginResponse login, SyncPushOperation operation)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
