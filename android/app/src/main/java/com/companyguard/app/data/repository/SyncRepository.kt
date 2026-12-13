@@ -168,7 +168,11 @@ class SyncRepository(
                 }
                 !result.conflictPayloadJson.isNullOrBlank() -> {
                     recordConflict(item, result.conflictPayloadJson, "Conflit de révision : la version du serveur est conservée.")
-                    applyServerState(item.entityId, result.conflictPayloadJson, result.revision ?: 0)
+                    if (item.entityType.equals("reminder", ignoreCase = true)) {
+                        applyServerState(item.entityId, result.conflictPayloadJson, result.revision ?: 0)
+                    } else {
+                        applyV1Record(item.entityType.lowercase(), item.entityId, result.conflictPayloadJson, result.revision ?: 0)
+                    }
                     outbox.delete(item.id)
                     conflicts++
                 }
@@ -201,15 +205,13 @@ class SyncRepository(
             )
             return true
         }
-        // Other V1 entities are retained by the server but do not yet have an Android local
-        // projection; they are considered processed without pretending to materialize them.
-        if (type != "reminder") return true
-
         if (change.operation.equals("delete", ignoreCase = true)) {
-            database.reminderDao().deleteById(change.entityId)
+            if (type == "reminder") database.reminderDao().deleteById(change.entityId)
+            else database.v1RecordDao().delete(type, change.entityId)
             return true
         }
-        return applyServerState(change.entityId, change.payloadJson, change.revision)
+        if (type == "reminder") return applyServerState(change.entityId, change.payloadJson, change.revision)
+        return applyV1Record(type, change.entityId, change.payloadJson, change.revision)
     }
 
     private suspend fun applyServerState(entityId: String, payloadJson: String?, revision: Long): Boolean {
@@ -238,11 +240,40 @@ class SyncRepository(
         return true
     }
 
+    private suspend fun applyV1Record(type: String, entityId: String, payloadJson: String?, revision: Long): Boolean {
+        if (type !in setOf("task", "contract", "document", "asset") || payloadJson.isNullOrBlank()) return false
+        val map = runCatching { gson.fromJson(payloadJson, Map::class.java) }.getOrNull() ?: return false
+        fun value(vararg keys: String): String? = keys.firstNotNullOfOrNull { key -> map[key]?.toString() }
+        val title = when (type) {
+            "asset" -> value("name", "Name")
+            "contract" -> value("title", "Title")
+            "document" -> value("title", "Title")
+            else -> value("title", "Title")
+        }?.takeIf { it.isNotBlank() } ?: return false
+        val summary = when (type) {
+            "task" -> value("description", "Description")
+            "contract" -> value("reference", "Reference")
+            "document" -> value("description", "Description")
+            "asset" -> value("assetType", "asset_type", "AssetType")
+            else -> null
+        }
+        val now = Instant.now().toString()
+        database.v1RecordDao().upsertAll(listOf(
+            com.companyguard.app.data.local.V1RecordEntity(type, entityId, title, summary, payloadJson, revision, now)
+        ))
+        return true
+    }
+
     private suspend fun updateLocalRevision(item: OutboxEntity, revision: Long) {
-        if (!item.entityType.equals("reminder", ignoreCase = true)) return
-        val dao = database.reminderDao()
-        val current = dao.getAllOnce().firstOrNull { it.id == item.entityId } ?: return
-        dao.insert(current.copy(revision = revision))
+        if (item.entityType.equals("reminder", ignoreCase = true)) {
+            val dao = database.reminderDao()
+            val current = dao.getAllOnce().firstOrNull { it.id == item.entityId } ?: return
+            dao.insert(current.copy(revision = revision))
+            return
+        }
+        val type = item.entityType.lowercase()
+        val current = database.v1RecordDao().get(type, item.entityId) ?: return
+        database.v1RecordDao().upsertAll(listOf(current.copy(revision = revision)))
     }
 
     private suspend fun recordConflict(item: OutboxEntity, serverPayloadJson: String?, reason: String?) {
