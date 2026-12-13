@@ -165,7 +165,9 @@ public sealed class OfflineSyncServiceTests
         Assert.Equal(0, status.Remaining);
         Assert.Equal(1, status.Conflicts);
         Assert.False(string.IsNullOrWhiteSpace(status.Message));
-        Assert.Single(await outbox.GetDeadLettersAsync());
+        var deadLetter = Assert.Single(await outbox.GetDeadLettersAsync());
+        Assert.Equal(ReminderPayload, deadLetter.PayloadJson);
+        Assert.Equal("{\"title\":\"Version serveur\"}", deadLetter.ConflictPayloadJson);
     }
 
     [Fact]

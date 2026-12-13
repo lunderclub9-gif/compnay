@@ -174,7 +174,11 @@ public sealed class SyncOutbox
     /// Moves a permanently refused entry out of the retry queue but keeps its payload, so a
     /// rejected local change is visible instead of being silently dropped.
     /// </summary>
-    public async Task<bool> MoveToDeadLetterAsync(string entryId, string? error, CancellationToken cancellationToken = default)
+    public async Task<bool> MoveToDeadLetterAsync(
+        string entryId,
+        string? error,
+        CancellationToken cancellationToken = default,
+        string? conflictPayloadJson = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -184,7 +188,11 @@ public sealed class SyncOutbox
             if (index < 0) return false;
             // Keep the attempt count already recorded by MarkAttemptAsync; dead-lettering is not
             // a new network attempt.
-            var entry = document.Entries[index] with { LastError = error };
+            var entry = document.Entries[index] with
+            {
+                LastError = error,
+                ConflictPayloadJson = conflictPayloadJson,
+            };
             document.Entries.RemoveAt(index);
             document.DeadLetters.Add(entry);
             await SaveAsync(document, cancellationToken).ConfigureAwait(false);

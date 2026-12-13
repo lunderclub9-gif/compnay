@@ -125,7 +125,11 @@ public sealed class OfflineSyncService
 
             if (!string.IsNullOrWhiteSpace(result.ConflictPayloadJson))
             {
-                await _outbox.MoveToDeadLetterAsync(entry.Id, "Conflit de révision.", cancellationToken).ConfigureAwait(false);
+                await _outbox.MoveToDeadLetterAsync(
+                    entry.Id,
+                    "Conflit de révision.",
+                    cancellationToken,
+                    result.ConflictPayloadJson).ConfigureAwait(false);
                 conflicts++;
                 message ??= "Un changement local entre en conflit et a été conservé dans le journal des conflits.";
                 continue;

@@ -16,7 +16,8 @@ public sealed record OutboxEntry(
     string IdempotencyKey,
     DateTimeOffset CreatedAtUtc,
     int AttemptCount = 0,
-    string? LastError = null);
+    string? LastError = null,
+    string? ConflictPayloadJson = null);
 
 /// <summary>Persisted shape of the outbox file.</summary>
 internal sealed record OutboxDocument(
