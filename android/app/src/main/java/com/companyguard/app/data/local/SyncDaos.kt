@@ -30,6 +30,9 @@ interface OutboxDao {
 
     @Query("DELETE FROM outbox WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("DELETE FROM outbox WHERE entityType = :type AND entityId = :entityId")
+    suspend fun deleteForEntity(type: String, entityId: String)
 }
 
 @Dao
