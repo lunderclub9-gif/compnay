@@ -116,6 +116,8 @@
                     <ShortcutProperty Key="System.AppUserModel.StartPinOption" Value="0" />
                 </Shortcut>
                 <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="Shortcuts" Type="integer" Value="1" KeyPath="yes" />
+                <!-- MSI UserSID binds the local notifier pipe to the account that installs this single-user system. -->
+                <RegistryValue Root="HKLM" Key="Software\COMPANY GUARD" Name="NotifierUserSid" Type="string" Value="[UserSID]" />
             </Component>
         </ComponentGroup>
 
