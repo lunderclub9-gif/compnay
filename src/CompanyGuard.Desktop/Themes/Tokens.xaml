@@ -1,0 +1,116 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!--
+        COMPANY GUARD design tokens.
+
+        The token STRUCTURE is fixed. The hex values below are the provisional "Bleu Gardien"
+        palette and are marked PENDING D6. Decision D6 is not taken, so no screen is signed off
+        on colour. Changing a value here must not require a change in any view.
+    -->
+
+    <!-- Brand — PENDING D6 -->
+    <Color x:Key="Brand500Color">#1B4F72</Color>
+    <Color x:Key="Brand600Color">#15405D</Color>
+    <SolidColorBrush x:Key="Brand500" Color="{StaticResource Brand500Color}" />
+    <SolidColorBrush x:Key="Brand600" Color="{StaticResource Brand600Color}" />
+
+    <!-- Semantic states -->
+    <SolidColorBrush x:Key="StateDanger" Color="#B3261E" />
+    <SolidColorBrush x:Key="StateWarning" Color="#8A5300" />
+    <SolidColorBrush x:Key="StateSuccess" Color="#1E6B3A" />
+
+    <!-- Surfaces -->
+    <SolidColorBrush x:Key="SurfacePage" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="SurfaceCard" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="BorderSubtle" Color="#D9DEE5" />
+
+    <!-- Text -->
+    <SolidColorBrush x:Key="TextPrimary" Color="#1B1F24" />
+    <SolidColorBrush x:Key="TextSecondary" Color="#5A6472" />
+    <SolidColorBrush x:Key="TextOnBrand" Color="#FFFFFF" />
+
+    <!-- Metrics -->
+    <Thickness x:Key="PagePadding">32</Thickness>
+    <Thickness x:Key="CardPadding">24</Thickness>
+    <CornerRadius x:Key="CardRadius">8</CornerRadius>
+    <sys:Double x:Key="FontSizeTitle">26</sys:Double>
+    <sys:Double x:Key="FontSizeHeading">18</sys:Double>
+    <sys:Double x:Key="FontSizeBody">14</sys:Double>
+    <sys:Double x:Key="FontSizeSmall">12</sys:Double>
+
+    <!-- Shared control styles. No third-party UI suite (ADR-002). -->
+    <Style x:Key="PrimaryButton" TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource Brand500}" />
+        <Setter Property="Foreground" Value="{StaticResource TextOnBrand}" />
+        <Setter Property="Padding" Value="18,8" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{StaticResource Brand600}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="Background" Value="{StaticResource SurfaceCard}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{StaticResource BorderSubtle}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="BodyText" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <Style x:Key="SubtleText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}" />
+    </Style>
+
+    <Style x:Key="HeadingText" TargetType="TextBlock" BasedOn="{StaticResource BodyText}">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeHeading}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <Style TargetType="TextBox">
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+    </Style>
+
+    <Style TargetType="PasswordBox">
+        <Setter Property="Padding" Value="8,6" />
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+    </Style>
+</ResourceDictionary>

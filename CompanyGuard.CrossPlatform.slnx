@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CompanyGuard.Contracts/CompanyGuard.Contracts.csproj" />
+    <Project Path="src/CompanyGuard.Data/CompanyGuard.Data.csproj" />
+    <Project Path="src/CompanyGuard.Domain/CompanyGuard.Domain.csproj" />
+    <Project Path="src/CompanyGuard.OfflineSync/CompanyGuard.OfflineSync.csproj" />
+    <Project Path="src/CompanyGuard.Service/CompanyGuard.Service.csproj" />
+    <Project Path="src/CompanyGuard.Updater/CompanyGuard.Updater.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CompanyGuard.Contracts.Tests/CompanyGuard.Contracts.Tests.csproj" />
+    <Project Path="tests/CompanyGuard.Data.Tests/CompanyGuard.Data.Tests.csproj" />
+    <Project Path="tests/CompanyGuard.Domain.Tests/CompanyGuard.Domain.Tests.csproj" />
+    <Project Path="tests/CompanyGuard.OfflineSync.Tests/CompanyGuard.OfflineSync.Tests.csproj" />
+    <Project Path="tests/CompanyGuard.Service.Tests/CompanyGuard.Service.Tests.csproj" />
+    <Project Path="tests/CompanyGuard.TestSupport/CompanyGuard.TestSupport.csproj" />
+    <Project Path="tests/CompanyGuard.Updater.Tests/CompanyGuard.Updater.Tests.csproj" />
+  </Folder>
+</Solution>
