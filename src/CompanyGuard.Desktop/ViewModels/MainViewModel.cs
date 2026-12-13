@@ -11,18 +11,20 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
     private readonly OfflineSyncService? _sync;
-    private readonly PendingUploadStore? _pendingUploads;
+    private readonly PendingUploadDrainer? _uploadDrainer;
     private readonly DispatcherTimer? _syncTimer;
 
     [ObservableProperty] private object? _currentView;
     [ObservableProperty] private string _title = "COMPANY GUARD";
     [ObservableProperty] private string _syncStatusMessage = string.Empty;
 
-    public MainViewModel(CompanyGuardApiClient api, OfflineSyncService? sync = null)
+    public MainViewModel(CompanyGuardApiClient api, OfflineSyncService? sync = null, IPendingUploadClient? uploadClient = null)
     {
         _api = api;
         _sync = sync;
-        _pendingUploads = sync is null ? null : new PendingUploadStore(PendingUploadStore.DefaultDirectory);
+        _uploadDrainer = sync is null || uploadClient is null
+            ? null
+            : new PendingUploadDrainer(uploadClient, new PendingUploadStore(PendingUploadStore.DefaultDirectory));
         NavigateDashboardCommand = new RelayCommand(() => CurrentView = new Views.DashboardView { DataContext = new DashboardViewModel(api) });
         NavigateRemindersCommand = new RelayCommand(() => CurrentView = new Views.RemindersView { DataContext = new RemindersViewModel(api, sync) });
         NavigateTasksCommand = new RelayCommand(() => CurrentView = new Views.TasksView { DataContext = new TasksViewModel(api, sync) });
@@ -69,42 +71,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// Sends document versions whose bytes were saved locally while the service was unreachable.
-    /// A version whose SHA-256 is already on the server is treated as uploaded, so a retry after
-    /// an unclear outcome does not create a duplicate version. A failure keeps the item.
+    /// The drain is shared with the integration tests; a failure keeps the item for the next run.
     /// </summary>
     private async Task DrainPendingUploadsAsync()
     {
-        if (_pendingUploads is null) return;
-        IReadOnlyList<PendingUploadItem> items;
+        if (_uploadDrainer is null) return;
         try
         {
-            items = await _pendingUploads.ListAsync();
+            var result = await _uploadDrainer.DrainAsync();
+            if (result.Message is not null) SyncStatusMessage = result.Message;
         }
         catch
         {
-            return;
-        }
-
-        foreach (var item in items)
-        {
-            try
-            {
-                var versions = await _api.ListDocumentVersionsAsync(item.DocumentId);
-                if (versions is null) continue;
-                if (versions.Any(v => string.Equals(v.Sha256, item.Sha256, StringComparison.OrdinalIgnoreCase)))
-                {
-                    await _pendingUploads.RemoveAsync(item.Id);
-                    continue;
-                }
-                if (!System.IO.File.Exists(item.StoredPath)) continue;
-                await using var stream = System.IO.File.OpenRead(item.StoredPath);
-                var uploaded = await _api.UploadDocumentVersionAsync(item.DocumentId, item.FileName, item.MimeType, stream);
-                if (uploaded is not null) await _pendingUploads.RemoveAsync(item.Id);
-            }
-            catch
-            {
-                // Keep the item for the next drain; the status text still shows the pending queue.
-            }
+            // Keep the items for the next drain; the sync status already reports pending work.
         }
     }
 
