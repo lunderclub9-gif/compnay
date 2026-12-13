@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -44,6 +47,10 @@ fun V1RecordsScreen(repository: V1RecordsRepository, onBack: () -> Unit) {
     var contracts by remember { mutableStateOf<List<ContractDto>>(emptyList()) }
     var documents by remember { mutableStateOf<List<DocumentDto>>(emptyList()) }
     var assets by remember { mutableStateOf<List<AssetDto>>(emptyList()) }
+    var showCreate by remember { mutableStateOf(false) }
+    var draftTitle by remember { mutableStateOf("") }
+    var draftDetails by remember { mutableStateOf("") }
+    var draftExtra by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     suspend fun reload() {
@@ -68,6 +75,14 @@ fun V1RecordsScreen(repository: V1RecordsRepository, onBack: () -> Unit) {
             OutlinedButton(onClick = onBack) { Text("Retour") }
         }
         Spacer(Modifier.height(12.dp))
+        if (selected != RecordTab.CALENDAR) {
+            Button(onClick = {
+                draftTitle = ""
+                draftDetails = ""
+                draftExtra = ""
+                showCreate = true
+            }) { Text("Nouveau") }
+        }
         LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -91,5 +106,53 @@ fun V1RecordsScreen(repository: V1RecordsRepository, onBack: () -> Unit) {
                 Button(onClick = { scope.launch { reload() } }) { Text("Actualiser") }
             }
         }
+    }
+
+    if (showCreate) {
+        val detailsLabel = when (selected) {
+            RecordTab.TASKS -> "Description (facultatif)"
+            RecordTab.CONTRACTS -> "Référence du contrat"
+            RecordTab.DOCUMENTS -> "Description (facultatif)"
+            RecordTab.ASSETS -> "Type (véhicule, machine...)"
+            RecordTab.CALENDAR -> ""
+        }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Créer un enregistrement") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = draftTitle, onValueChange = { draftTitle = it }, label = {
+                        Text(if (selected == RecordTab.ASSETS) "Nom" else "Titre")
+                    }, singleLine = true)
+                    OutlinedTextField(value = draftDetails, onValueChange = { draftDetails = it }, label = { Text(detailsLabel) }, singleLine = true)
+                    if (selected == RecordTab.TASKS) {
+                        OutlinedTextField(value = draftExtra, onValueChange = { draftExtra = it }, label = { Text("Échéance ISO (facultatif)") }, singleLine = true)
+                    } else if (selected == RecordTab.ASSETS) {
+                        OutlinedTextField(value = draftExtra, onValueChange = { draftExtra = it }, label = { Text("Immatriculation / identifiant (facultatif)") }, singleLine = true)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        val result = when (selected) {
+                            RecordTab.TASKS -> repository.createTask(draftTitle, draftDetails, draftExtra, 0)
+                            RecordTab.CONTRACTS -> repository.createContract(draftDetails, draftTitle, null, null, null)
+                            RecordTab.DOCUMENTS -> repository.createDocument(draftTitle, draftDetails, null, null)
+                            RecordTab.ASSETS -> repository.createAsset(draftTitle, null, draftDetails, draftExtra)
+                            RecordTab.CALENDAR -> Result.failure(IllegalStateException("Utilisez les rappels pour créer un événement."))
+                        }
+                        if (result.isSuccess) {
+                            showCreate = false
+                            error = null
+                            reload()
+                        } else {
+                            error = result.exceptionOrNull()?.message ?: "Création impossible."
+                        }
+                    }
+                }) { Text("Enregistrer hors ligne") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Annuler") } }
+        )
     }
 }
