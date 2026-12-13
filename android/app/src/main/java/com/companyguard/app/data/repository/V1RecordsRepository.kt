@@ -79,12 +79,40 @@ class V1RecordsRepository(
             ?: return Result.failure(IllegalStateException("Enregistrement introuvable."))
         return runCatching {
             val now = Instant.now().toString()
-            outbox.insert(OutboxEntity(
-                id = Uuid7.generate(), entityType = normalized, entityId = id, operation = "delete",
-                payloadJson = null, baseRevision = current.revision, idempotencyKey = Uuid7.generate(),
-                createdAtUtc = now
-            ))
+            val pending = outbox.firstForEntity(normalized, id)
+            outbox.deleteForEntity(normalized, id)
+            if (pending?.operation != "create") {
+                outbox.insert(OutboxEntity(
+                    id = Uuid7.generate(), entityType = normalized, entityId = id, operation = "delete",
+                    payloadJson = null, baseRevision = current.revision, idempotencyKey = Uuid7.generate(),
+                    createdAtUtc = now
+                ))
+            }
             local.delete(normalized, id)
+        }
+    }
+
+    suspend fun completeTask(task: TaskDto): Result<Unit> {
+        if (task.status.equals("done", ignoreCase = true)) return Result.success(Unit)
+        return runCatching {
+            val now = Instant.now().toString()
+            val payload = mapOf(
+                "title" to task.title, "description" to task.description,
+                "assigneeUserId" to task.assigneeUserId, "dueAtUtc" to task.dueAtUtc,
+                "priority" to task.priority, "status" to "done"
+            )
+            val json = gson.toJson(payload)
+            val pending = outbox.firstForEntity("task", task.id)
+            outbox.deleteForEntity("task", task.id)
+            outbox.insert(OutboxEntity(
+                id = Uuid7.generate(), entityType = "task", entityId = task.id,
+                operation = if (pending?.operation == "create") "create" else "update",
+                payloadJson = json, baseRevision = pending?.baseRevision ?: task.revision,
+                idempotencyKey = Uuid7.generate(), createdAtUtc = now
+            ))
+            local.upsertAll(listOf(V1RecordEntity(
+                "task", task.id, task.title, task.description, json, task.revision, now
+            )))
         }
     }
 
