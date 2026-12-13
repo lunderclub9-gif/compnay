@@ -138,6 +138,7 @@ public static class ServiceHostFactory
             DatabaseReady = true,
             DataKeyReady = true,
             CertificateReady = true,
+            NotificationPipeRequired = options.EnableNotificationPipe,
         };
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
