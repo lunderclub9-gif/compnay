@@ -28,4 +28,10 @@ interface V1RecordDao {
 
     @Query("DELETE FROM v1_record WHERE entityType = :entityType")
     suspend fun clearType(entityType: String)
+
+    @Query("DELETE FROM v1_record WHERE entityType = :entityType AND id = :id")
+    suspend fun delete(entityType: String, id: String)
+
+    @Query("SELECT * FROM v1_record WHERE entityType = :entityType AND id = :id LIMIT 1")
+    suspend fun get(entityType: String, id: String): V1RecordEntity?
 }
