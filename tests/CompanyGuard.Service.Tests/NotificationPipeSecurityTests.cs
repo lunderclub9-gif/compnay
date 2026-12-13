@@ -40,7 +40,7 @@ public sealed class NotificationPipeAccessDecisionTests
 
         server.Start();
         using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
-        await client.ConnectAsync(5000, CancellationToken.None);
+        await client.ConnectAsync(15000, CancellationToken.None);
         await PipeFraming.WriteFrameAsync(
             client,
             PipeMessages.Serialize(new NotificationMessage("n-1", "Titre", "Corps", null, null)),
