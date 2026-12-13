@@ -16,6 +16,9 @@ interface OutboxDao {
     @Query("SELECT COUNT(*) FROM outbox WHERE entityType = :type AND entityId = :entityId")
     suspend fun countForEntity(type: String, entityId: String): Int
 
+    @Query("SELECT * FROM outbox WHERE entityType = :type AND entityId = :entityId ORDER BY createdAtUtc ASC LIMIT 1")
+    suspend fun firstForEntity(type: String, entityId: String): OutboxEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: OutboxEntity)
 

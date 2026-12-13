@@ -62,7 +62,14 @@ public static class SyncEndpoints
                     FROM change_log WHERE change_seq > $since
                     UNION ALL
                     SELECT entity_type, entity_id, 'delete', change_seq, NULL
-                    FROM tombstone WHERE change_seq > $since
+                    FROM tombstone t
+                    WHERE t.change_seq > $since
+                      AND NOT EXISTS (
+                          SELECT 1 FROM change_log c
+                          WHERE c.entity_type = t.entity_type
+                            AND c.entity_id = t.entity_id
+                            AND c.change_seq = t.change_seq
+                      )
                 ) c
                 LEFT JOIN sync_entity_revision r
                     ON r.entity_type = c.entity_type AND r.entity_id = c.entity_id
@@ -211,9 +218,14 @@ public static class SyncEndpoints
                             continue;
                         }
 
+                        // Allocate the event sequence through the single-row counter created by
+                        // migration 0008. Updating that row inside this transaction serializes
+                        // concurrent writers; MAX(change_seq)+1 was race-prone under parallel pushes.
                         using var seqCmd = conn.CreateCommand();
                         seqCmd.Transaction = tx;
-                        seqCmd.CommandText = "SELECT COALESCE(MAX(change_seq),0)+1 FROM change_log;";
+                        seqCmd.CommandText = "UPDATE sync_sequence SET next_seq = next_seq + 1 WHERE id = 1;";
+                        seqCmd.ExecuteNonQuery();
+                        seqCmd.CommandText = "SELECT next_seq FROM sync_sequence WHERE id = 1;";
                         var seq = Convert.ToInt64(seqCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
 
                         using (var ins = conn.CreateCommand())

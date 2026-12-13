@@ -185,9 +185,19 @@ class SyncRepository(
 
     private suspend fun applyChange(change: SyncChangeDto) {
         val type = change.entityType.lowercase()
+        // A local change that is still pending must not be overwritten by a pull. Preserve both
+        // payloads as a visible conflict before advancing the cursor, otherwise a later failed
+        // push/dead-letter could make the server version unreachable from the device.
+        val pending = database.outboxDao().firstForEntity(type, change.entityId)
+        if (pending != null) {
+            recordConflict(
+                pending,
+                change.payloadJson,
+                "Modification distante reçue pendant une modification locale hors ligne."
+            )
+            return
+        }
         if (type != "reminder") return
-        // A local change that is still pending must not be overwritten by a pull.
-        if (database.outboxDao().countForEntity(type, change.entityId) > 0) return
 
         if (change.operation.equals("delete", ignoreCase = true) || change.payloadJson.isNullOrBlank()) {
             database.reminderDao().deleteById(change.entityId)

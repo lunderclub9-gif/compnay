@@ -311,6 +311,29 @@ public sealed class SyncEndpointTests
     }
 
     [Fact]
+    public async Task PullDoesNotDuplicateADeletionFromChangeLogAndTombstone()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000b1";
+
+        Assert.True((await PushAsync(fixture, login, new SyncPushOperation(
+            "task", id, "create", "{\"title\":\"Suppression\",\"status\":\"todo\"}", 0, "del-create"))).Accepted);
+        var deleted = await PushAsync(fixture, login, new SyncPushOperation("task", id, "delete", null, 1, "del-delete"));
+        Assert.True(deleted.Accepted);
+
+        using var pull = new HttpRequestMessage(HttpMethod.Get, fixture.Url(ApiRoutes.Sync.Pull) + "?since=0");
+        pull.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var response = await fixture.Client.SendAsync(pull);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<SyncPullResponse>();
+        var deletions = body!.Changes.Where(change => change.EntityId == id && change.Operation == "delete").ToList();
+        Assert.Single(deletions);
+        Assert.Equal(deleted.ChangeSeq, deletions[0].ChangeSeq);
+    }
+
+    [Fact]
     public async Task PushDocumentRoundTripsWithCreateAndDelete()
     {
         using var directory = new TempDirectory();
