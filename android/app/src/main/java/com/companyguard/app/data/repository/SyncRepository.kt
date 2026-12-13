@@ -85,8 +85,12 @@ class SyncRepository(
             val body = response.body()
                 ?: return PullResult.Stop(SyncOutcome.Failed("Réponse de synchronisation invalide."))
 
-            body.changes.forEach { change ->
-                applyChange(change)
+            for (change in body.changes) {
+                if (!applyChange(change)) {
+                    return PullResult.Stop(
+                        SyncOutcome.Failed("Une modification distante est invalide; le curseur n'a pas avancé.")
+                    )
+                }
                 applied++
             }
             database.syncStateDao().put(SyncStateEntity(KEY_LAST_PULL_SEQ, body.nextSeq.toString()))
@@ -183,7 +187,7 @@ class SyncRepository(
         return PushResult.Ok(pushed, conflicts)
     }
 
-    private suspend fun applyChange(change: SyncChangeDto) {
+    private suspend fun applyChange(change: SyncChangeDto): Boolean {
         val type = change.entityType.lowercase()
         // A local change that is still pending must not be overwritten by a pull. Preserve both
         // payloads as a visible conflict before advancing the cursor, otherwise a later failed
@@ -195,23 +199,25 @@ class SyncRepository(
                 change.payloadJson,
                 "Modification distante reçue pendant une modification locale hors ligne."
             )
-            return
+            return true
         }
-        if (type != "reminder") return
+        // Other V1 entities are retained by the server but do not yet have an Android local
+        // projection; they are considered processed without pretending to materialize them.
+        if (type != "reminder") return true
 
-        if (change.operation.equals("delete", ignoreCase = true) || change.payloadJson.isNullOrBlank()) {
+        if (change.operation.equals("delete", ignoreCase = true)) {
             database.reminderDao().deleteById(change.entityId)
-            return
+            return true
         }
-        applyServerState(change.entityId, change.payloadJson, change.revision)
+        return applyServerState(change.entityId, change.payloadJson, change.revision)
     }
 
-    private suspend fun applyServerState(entityId: String, payloadJson: String?, revision: Long) {
+    private suspend fun applyServerState(entityId: String, payloadJson: String?, revision: Long): Boolean {
         val dao = database.reminderDao()
-        if (payloadJson.isNullOrBlank()) return
-        val map = runCatching { gson.fromJson(payloadJson, Map::class.java) }.getOrNull() ?: return
-        val title = (map["title"] ?: map["Title"])?.toString() ?: return
-        val due = (map["dueAtUtc"] ?: map["due_at_utc"])?.toString() ?: return
+        if (payloadJson.isNullOrBlank()) return false
+        val map = runCatching { gson.fromJson(payloadJson, Map::class.java) }.getOrNull() ?: return false
+        val title = (map["title"] ?: map["Title"])?.toString() ?: return false
+        val due = (map["dueAtUtc"] ?: map["due_at_utc"])?.toString() ?: return false
         val description = (map["description"] ?: map["Description"])?.toString()
         val priority = (map["priority"] ?: map["Priority"])?.toString()?.toDoubleOrNull()?.toInt() ?: 0
         val completed = when (val value = map["completed"]) {
@@ -229,6 +235,7 @@ class SyncRepository(
                 revision = revision
             )
         )
+        return true
     }
 
     private suspend fun updateLocalRevision(item: OutboxEntity, revision: Long) {
