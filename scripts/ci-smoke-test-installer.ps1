@@ -11,7 +11,8 @@ $quotedMsi = '"' + $msi + '"'
 $installArgs = @('/i', $quotedMsi, '/qn', '/norestart', '/l*v', ('"' + $installLog + '"'))
 $install = Start-Process -FilePath 'msiexec.exe' -ArgumentList $installArgs -Wait -PassThru
 if ($install.ExitCode -notin @(0, 3010)) {
-    Get-Content $installLog -Tail 100 -ErrorAction SilentlyContinue
+    Select-String -Path $installLog -Pattern "LaunchConditions|VersionNT|WindowsBuild|Return value 3|Error 1:|Error 1920" -Context 2,3 -ErrorAction SilentlyContinue
+    Get-Content $installLog -Tail 60 -ErrorAction SilentlyContinue
     throw "Installation MSI échouée (code $($install.ExitCode))."
 }
 
