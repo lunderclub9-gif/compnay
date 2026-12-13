@@ -80,7 +80,9 @@
                                       Protocol="tcp"
                                       Scope="localSubnet" />
             </Component>
-            <Files Include="publish\service\**" Exclude="publish\service\CompanyGuard.Service.exe" Directory="SERVICEDIR" />
+            <Files Include="publish\service\**" Directory="SERVICEDIR">
+                <Exclude Files="publish\service\CompanyGuard.Service.exe" />
+            </Files>
         </ComponentGroup>
 
         <ComponentGroup Id="DesktopFiles" Directory="DESKTOPDIR">
