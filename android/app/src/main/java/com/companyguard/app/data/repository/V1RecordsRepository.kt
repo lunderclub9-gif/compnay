@@ -120,7 +120,12 @@ class V1RecordsRepository(
                     local.upsertAll(values.map { value ->
                         V1RecordEntity(type, idOf(value), titleOf(value), summaryOf(value), gson.toJson(value), revisionOf(value), Instant.now().toString())
                     })
-                    return Result.success(values)
+                    val serverIds = values.map { idOf(it) }.toSet()
+                    val pendingIds = outbox.pendingEntityIds(type).toSet() - serverIds
+                    val pendingLocal = local.list(type)
+                        .filter { it.id in pendingIds }
+                        .mapNotNull { row -> runCatching { decode(row.payloadJson) }.getOrNull() }
+                    return Result.success(values + pendingLocal)
                 }
             }
         }
