@@ -253,6 +253,153 @@ public sealed class SyncEndpointTests
         Assert.Equal(3, pushed.Results[0].Revision);
     }
 
+    [Fact]
+    public async Task PushContractRoundTripsWithCreateUpdateConflictAndDelete()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000c1";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("contract", id, "create",
+            "{\"reference\":\"C-1\",\"title\":\"Contrat initial\",\"status\":\"draft\"}", 0, "c-create"));
+        Assert.True(create.Accepted);
+        Assert.Equal(1, create.Revision);
+
+        var update = await PushAsync(fixture, login, new SyncPushOperation("contract", id, "update",
+            "{\"reference\":\"C-1\",\"title\":\"Contrat modifié\",\"status\":\"active\"}", 1, "c-update"));
+        Assert.True(update.Accepted);
+        Assert.Equal(2, update.Revision);
+
+        var stale = await PushAsync(fixture, login, new SyncPushOperation("contract", id, "update",
+            "{\"reference\":\"C-1\",\"title\":\"Écrasement\",\"status\":\"active\"}", 1, "c-stale"));
+        Assert.False(stale.Accepted);
+        Assert.False(string.IsNullOrWhiteSpace(stale.ConflictPayloadJson));
+
+        var contracts = await GetAsync<List<ContractDto>>(fixture, login, ApiRoutes.Contracts.List);
+        Assert.Contains(contracts, c => c.Id == id && c.Title == "Contrat modifié");
+
+        var deleted = await PushAsync(fixture, login, new SyncPushOperation("contract", id, "delete", null, 2, "c-delete"));
+        Assert.True(deleted.Accepted);
+        var afterDelete = await GetAsync<List<ContractDto>>(fixture, login, ApiRoutes.Contracts.List);
+        Assert.DoesNotContain(afterDelete, c => c.Id == id);
+    }
+
+    [Fact]
+    public async Task PushTaskRoundTripsWithCreateUpdateAndDelete()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000a1";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("task", id, "create",
+            "{\"title\":\"Tâche hors ligne\",\"priority\":1,\"status\":\"todo\"}", 0, "t-create"));
+        Assert.True(create.Accepted);
+        var update = await PushAsync(fixture, login, new SyncPushOperation("task", id, "update",
+            "{\"title\":\"Tâche modifiée\",\"priority\":2,\"status\":\"doing\"}", 1, "t-update"));
+        Assert.True(update.Accepted);
+        Assert.Equal(2, update.Revision);
+
+        var tasks = await GetAsync<List<TaskDto>>(fixture, login, ApiRoutes.Tasks.List);
+        Assert.Contains(tasks, t => t.Id == id && t.Title == "Tâche modifiée" && t.Status == "doing");
+
+        var deleted = await PushAsync(fixture, login, new SyncPushOperation("task", id, "delete", null, 2, "t-delete"));
+        Assert.True(deleted.Accepted);
+        var afterDelete = await GetAsync<List<TaskDto>>(fixture, login, ApiRoutes.Tasks.List);
+        Assert.DoesNotContain(afterDelete, t => t.Id == id);
+    }
+
+    [Fact]
+    public async Task PushDocumentRoundTripsWithCreateAndDelete()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000d1";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("document", id, "create",
+            "{\"title\":\"Document hors ligne\",\"mimeType\":\"text/plain\"}", 0, "d-create"));
+        Assert.True(create.Accepted);
+
+        var documents = await GetAsync<List<DocumentDto>>(fixture, login, ApiRoutes.Documents.List);
+        Assert.Contains(documents, d => d.Id == id && d.Title == "Document hors ligne");
+
+        var deleted = await PushAsync(fixture, login, new SyncPushOperation("document", id, "delete", null, 1, "d-delete"));
+        Assert.True(deleted.Accepted);
+        var afterDelete = await GetAsync<List<DocumentDto>>(fixture, login, ApiRoutes.Documents.List);
+        Assert.DoesNotContain(afterDelete, d => d.Id == id);
+    }
+
+    [Fact]
+    public async Task PushAssetRoundTripsWithCreateUpdateAndConflict()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000e1";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("asset", id, "create",
+            "{\"name\":\"Camion 1\",\"assetType\":\"vehicle\"}", 0, "a-create"));
+        Assert.True(create.Accepted);
+        var update = await PushAsync(fixture, login, new SyncPushOperation("asset", id, "update",
+            "{\"name\":\"Camion 2\",\"assetType\":\"vehicle\",\"status\":\"maintenance\"}", 1, "a-update"));
+        Assert.True(update.Accepted);
+
+        var asset = await GetAsync<AssetDto>(fixture, login, ApiRoutes.Assets.Get(id));
+        Assert.Equal("Camion 2", asset.Name);
+        Assert.Equal("maintenance", asset.Status);
+
+        var stale = await PushAsync(fixture, login, new SyncPushOperation("asset", id, "update",
+            "{\"name\":\"Écrasement\",\"assetType\":\"vehicle\"}", 1, "a-stale"));
+        Assert.False(stale.Accepted);
+        Assert.False(string.IsNullOrWhiteSpace(stale.ConflictPayloadJson));
+    }
+
+    [Fact]
+    public async Task PushReminderCompleteAndSnoozeAreApplied()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var login = await CreateAdminAndLoginAsync(fixture);
+        const string id = "0193f0a0-0000-7000-8000-0000000000f1";
+
+        var create = await PushAsync(fixture, login, new SyncPushOperation("reminder", id, "create",
+            "{\"title\":\"Rappel à terminer\",\"dueAtUtc\":\"2026-12-22T09:00:00+01:00\",\"priority\":0,\"completed\":false}", 0, "r-create"));
+        Assert.True(create.Accepted);
+
+        var update = await PushAsync(fixture, login, new SyncPushOperation("reminder", id, "update",
+            "{\"title\":\"Rappel à terminer\",\"dueAtUtc\":\"2026-12-22T09:00:00+01:00\",\"priority\":0,\"completed\":true,\"snoozedUntilUtc\":\"2026-12-23T09:00:00+01:00\"}", 1, "r-update"));
+        Assert.True(update.Accepted);
+
+        var reminders = await GetAsync<List<ReminderDto>>(fixture, login, ApiRoutes.Reminders.List);
+        var reminder = Assert.Single(reminders, r => r.Id == id);
+        Assert.NotNull(reminder.CompletedAtUtc);
+        Assert.NotNull(reminder.SnoozedUntilUtc);
+    }
+
+    private static async Task<SyncPushResult> PushAsync(ServiceFixture fixture, LoginResponse login, SyncPushOperation operation)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Sync.Push))
+        { Content = JsonContent.Create(new SyncPushRequest(new[] { operation })) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var response = await fixture.Client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {body}");
+        var parsed = System.Text.Json.JsonSerializer.Deserialize<SyncPushResponse>(body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        return parsed!.Results[0];
+    }
+
+    private static async Task<T> GetAsync<T>(ServiceFixture fixture, LoginResponse login, string route)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, fixture.Url(route));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var response = await fixture.Client.SendAsync(request);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {body}");
+        return System.Text.Json.JsonSerializer.Deserialize<T>(body, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+    }
+
     private static async Task<LoginResponse> CreateAdminAndLoginAsync(ServiceFixture fixture)
     {
         var token = fixture.TokenStore.Read().Token;

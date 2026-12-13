@@ -11,6 +11,38 @@ public sealed class RecordStore
     private readonly SqliteConnectionFactory _factory;
     public RecordStore(SqliteConnectionFactory factory) => _factory = factory;
 
+    /// <summary>
+    /// Current synchronisation revision for a record. An offline client sends this value back as
+    /// <c>baseRevision</c>; a mismatch is reported as a conflict instead of an overwrite.
+    /// </summary>
+    public long SyncRevision(string entityType, string id)
+    {
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT revision FROM sync_entity_revision WHERE entity_type=$type AND entity_id=$id;";
+        cmd.Parameters.AddWithValue("$type", entityType);
+        cmd.Parameters.AddWithValue("$id", id);
+        var value = cmd.ExecuteScalar();
+        return value is null || value == DBNull.Value ? 0 : Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Records a direct (non-sync) write so queued offline edits can conflict-check.</summary>
+    public void BumpSyncRevision(string entityType, string id)
+    {
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO sync_entity_revision (entity_type, entity_id, revision, updated_at_utc)
+            VALUES ($type, $id, 1, $now)
+            ON CONFLICT(entity_type, entity_id) DO UPDATE SET
+                revision = revision + 1, updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("$type", entityType);
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$now", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+    }
+
     // ---------- contracts ----------
     public Contract CreateContract(Contract c)
     {

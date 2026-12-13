@@ -2,7 +2,6 @@ using CompanyGuard.Contracts;
 using CompanyGuard.Data;
 using CompanyGuard.Domain;
 using CompanyGuard.Service.Identity;
-using CompanyGuard.Service.Scheduling;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -33,7 +32,7 @@ public static class SyncEndpoints
         ["asset"] = new(Permissions.AssetRead, Permissions.AssetManage, Permissions.AssetManage, Permissions.AssetManage),
     };
 
-    public static void Map(IEndpointRouteBuilder endpoints, SqliteConnectionFactory factory, IdentityStore identity, AccessTokenStore tokens, ReminderStore reminders)
+    public static void Map(IEndpointRouteBuilder endpoints, SqliteConnectionFactory factory, IdentityStore identity, AccessTokenStore tokens, SyncEntityApplier applier)
     {
         var group = endpoints.MapGroup("/api/v1");
 
@@ -169,14 +168,10 @@ public static class SyncEndpoints
                         continue;
                     }
 
-                    ReminderPayload? reminderPayload = null;
-                    if (op.EntityType.Equals("reminder", StringComparison.OrdinalIgnoreCase) && operation != "delete")
+                    if (!applier.Validate(op.EntityType, operation, op.PayloadJson, out var validationError))
                     {
-                        if (!TryReadReminderPayload(op.PayloadJson, out reminderPayload))
-                        {
-                            results.Add(new SyncPushResult(op.EntityId, false, null, null, null, "Charge utile du rappel invalide."));
-                            continue;
-                        }
+                        results.Add(new SyncPushResult(op.EntityId, false, null, null, null, validationError));
+                        continue;
                     }
 
                     using var tx = conn.BeginTransaction();
@@ -196,7 +191,7 @@ public static class SyncEndpoints
                                 tx.Commit();
                                 // Re-apply the payload: a crash after the change log commit but before
                                 // the local row was written is repaired here without duplicating it.
-                                if (!ApplyEntity(reminders, op, reminderPayload, ownerUserId))
+                                if (!applier.Apply(op, ownerUserId))
                                 {
                                     results.Add(new SyncPushResult(op.EntityId, false, revision, Convert.ToInt64(existingSeq, CultureInfo.InvariantCulture), null, "L'enregistrement local a échoué."));
                                     continue;
@@ -259,7 +254,7 @@ public static class SyncEndpoints
                         SetRevision(conn, tx, op.EntityType, op.EntityId, newRevision);
                         tx.Commit();
 
-                        if (!ApplyEntity(reminders, op, reminderPayload, ownerUserId))
+                        if (!applier.Apply(op, ownerUserId))
                         {
                             results.Add(new SyncPushResult(op.EntityId, false, newRevision, seq, null, "L'enregistrement local a échoué."));
                             continue;
@@ -427,141 +422,6 @@ ON CONFLICT(entity_type, entity_id) DO UPDATE SET revision = excluded.revision, 
         cmd.Parameters.AddWithValue("$u", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$id", entityId);
         cmd.ExecuteNonQuery();
-    }
-
-    private sealed record ReminderPayload(
-        string Title,
-        string? Description,
-        string? Category,
-        int Priority,
-        DateTimeOffset DueAtUtc,
-        string? RecurrenceRule,
-        string? AssignedUserId,
-        bool Completed);
-
-    private static bool TryReadReminderPayload(string? payloadJson, out ReminderPayload? payload)
-    {
-        payload = null;
-        if (string.IsNullOrWhiteSpace(payloadJson)) return false;
-        try
-        {
-            using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
-            var root = document.RootElement;
-            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return false;
-
-            var title = ReadString(root, "title", "Title");
-            if (string.IsNullOrWhiteSpace(title)) return false;
-            var dueRaw = ReadString(root, "dueAtUtc", "due_at_utc");
-            if (dueRaw is null || !DateTimeOffset.TryParse(dueRaw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var due)) return false;
-
-            var priority = ReadInt(root, "priority", "Priority") ?? 0;
-            var completed = ReadBool(root, "completed") ?? (ReadString(root, "completedAtUtc", "completed_at_utc") is not null);
-            payload = new ReminderPayload(
-                title.Trim(),
-                ReadString(root, "description", "Description"),
-                ReadString(root, "category", "Category"),
-                Math.Clamp(priority, 0, 2),
-                due,
-                ReadString(root, "recurrenceRule", "recurrence_rule"),
-                ReadString(root, "assignedUserId", "assigned_user_id"),
-                completed);
-            return true;
-        }
-        catch (System.Text.Json.JsonException)
-        {
-            return false;
-        }
-    }
-
-    private static string? ReadString(System.Text.Json.JsonElement root, string camel, string snake)
-    {
-        foreach (var name in new[] { camel, snake })
-        {
-            if (root.TryGetProperty(name, out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String)
-            {
-                return value.GetString();
-            }
-        }
-        return null;
-    }
-
-    private static int? ReadInt(System.Text.Json.JsonElement root, string camel, string snake)
-    {
-        foreach (var name in new[] { camel, snake })
-        {
-            if (root.TryGetProperty(name, out var value))
-            {
-                if (value.ValueKind == System.Text.Json.JsonValueKind.Number && value.TryGetInt32(out var number)) return number;
-                if (value.ValueKind == System.Text.Json.JsonValueKind.String && int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
-            }
-        }
-        return null;
-    }
-
-    private static bool? ReadBool(System.Text.Json.JsonElement root, string camel)
-    {
-        if (!root.TryGetProperty(camel, out var value)) return null;
-        return value.ValueKind switch
-        {
-            System.Text.Json.JsonValueKind.True => true,
-            System.Text.Json.JsonValueKind.False => false,
-            _ => null,
-        };
-    }
-
-    /// <summary>
-    /// Writes a pushed reminder into the business table through <see cref="ReminderStore"/> so the
-    /// change is immediately visible and its occurrences are generated. Other entity types keep
-    /// the baseline change-log-only behaviour. Returns false when the payload or owner is invalid.
-    /// </summary>
-    private static bool ApplyEntity(ReminderStore reminders, SyncPushOperation op, ReminderPayload? payload, string userId)
-    {
-        if (!op.EntityType.Equals("reminder", StringComparison.OrdinalIgnoreCase)) return true;
-        try
-        {
-            var existing = reminders.Get(op.EntityId);
-            if (existing is not null && existing.UserId != userId) return false;
-
-            if (op.Operation.Equals("delete", StringComparison.OrdinalIgnoreCase))
-            {
-                if (existing is not null) reminders.Delete(op.EntityId);
-                return true;
-            }
-
-            if (payload is null) return false;
-            var now = DateTimeOffset.UtcNow;
-            DateTimeOffset? completedAt = payload.Completed ? existing?.CompletedAtUtc ?? now : null;
-
-            var reminder = new Reminder
-            {
-                Id = op.EntityId,
-                UserId = existing?.UserId ?? userId,
-                Title = payload.Title,
-                Description = payload.Description,
-                Category = payload.Category,
-                Priority = (ReminderPriority)payload.Priority,
-                DueAtUtc = payload.DueAtUtc,
-                RecurrenceRule = payload.RecurrenceRule,
-                AssignedUserId = payload.AssignedUserId,
-                CreatedByUserId = existing?.CreatedByUserId ?? userId,
-                CompletedAtUtc = completedAt,
-                SnoozedUntilUtc = existing?.SnoozedUntilUtc,
-                CreatedAtUtc = existing?.CreatedAtUtc ?? now,
-                UpdatedAtUtc = now,
-                DeletedAtUtc = null,
-                Revision = existing?.Revision ?? 1,
-                OriginDeviceId = existing?.OriginDeviceId,
-                ChangeSeq = existing?.ChangeSeq ?? 0,
-            };
-
-            if (existing is null) reminders.Create(reminder);
-            else reminders.Update(reminder);
-            return true;
-        }
-        catch (Microsoft.Data.Sqlite.SqliteException)
-        {
-            return false;
-        }
     }
 
     private static (string UserId, List<string> Permissions)? Auth(HttpContext ctx, AccessTokenStore tokens, IdentityStore identity)

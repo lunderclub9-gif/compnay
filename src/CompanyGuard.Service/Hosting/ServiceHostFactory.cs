@@ -224,10 +224,11 @@ public static class ServiceHostFactory
         CompanyGuard.Service.Scheduling.ReminderEndpoints.Map(application, reminderStore, identityStore, accessTokenStore);
 
         var recordStore = new CompanyGuard.Service.Records.RecordStore(factory);
+        var syncApplier = new CompanyGuard.Service.Sync.SyncEntityApplier(reminderStore, recordStore);
         var nonceStore = new CompanyGuard.Service.Security.FileNonceLedgerStore(Path.Combine(options.Paths.Root, "nonce-ledger"));
         var blobStore = new CompanyGuard.Service.Blobs.BlobStore(options.Paths.BlobDirectory, dataKey, nonceStore);
         CompanyGuard.Service.Records.RecordEndpoints.Map(application, recordStore, blobStore, identityStore, accessTokenStore, keyStore);
-        CompanyGuard.Service.Sync.SyncEndpoints.Map(application, factory, identityStore, accessTokenStore, reminderStore);
+        CompanyGuard.Service.Sync.SyncEndpoints.Map(application, factory, identityStore, accessTokenStore, syncApplier);
         CompanyGuard.Service.Backup.BackupEndpoints.Map(application, factory, options.Paths, identityStore, accessTokenStore);
 
         CryptographicOperationsZero(dataKey);

@@ -23,7 +23,7 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.ContractRead)) return Forbidden();
-            var list = store.ListContracts(v.Value.UserId).Select(ToDto).ToList();
+            var list = store.ListContracts(v.Value.UserId).Select(c => ToDto(store, c)).ToList();
             return Results.Ok(list);
         });
         group.MapPost("/contracts", (HttpContext ctx, ContractCreateRequest req) =>
@@ -39,7 +39,8 @@ public static class RecordEndpoints
                 CreatedByUserId = v.Value.UserId, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             store.CreateContract(c);
-            return Results.Ok(ToDto(c));
+            store.BumpSyncRevision("contract", c.Id);
+            return Results.Ok(ToDto(store, c));
         });
         group.MapGet("/contracts/{id}", (string id, HttpContext ctx) =>
         {
@@ -47,7 +48,7 @@ public static class RecordEndpoints
             if (!v.Value.Perms.Contains(Permissions.ContractRead)) return Forbidden();
             var c = store.GetContract(id);
             if (c is null || c.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(ToDto(c));
+            return Results.Ok(ToDto(store, c));
         });
         group.MapPut("/contracts/{id}", (string id, HttpContext ctx, ContractUpdateRequest req) =>
         {
@@ -65,7 +66,8 @@ public static class RecordEndpoints
                 DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision, OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
             };
             store.UpdateContract(c);
-            return Results.Ok(ToDto(c));
+            store.BumpSyncRevision("contract", c.Id);
+            return Results.Ok(ToDto(store, c));
         });
         group.MapDelete("/contracts/{id}", (string id, HttpContext ctx) =>
         {
@@ -74,6 +76,7 @@ public static class RecordEndpoints
             var existingContract = store.GetContract(id);
             if (existingContract is null || existingContract.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteContract(id);
+            store.BumpSyncRevision("contract", id);
             return Results.NoContent();
         });
 
@@ -82,7 +85,7 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
-            var list = store.ListDocuments(v.Value.UserId).Select(ToDto).ToList();
+            var list = store.ListDocuments(v.Value.UserId).Select(d => ToDto(store, d)).ToList();
             return Results.Ok(list);
         });
         group.MapPost("/documents", (HttpContext ctx, DocumentCreateRequest req) =>
@@ -96,7 +99,8 @@ public static class RecordEndpoints
                 MimeType = req.MimeType, Tags = req.Tags, CreatedByUserId = v.Value.UserId, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             store.CreateDocument(d);
-            return Results.Ok(ToDto(d));
+            store.BumpSyncRevision("document", d.Id);
+            return Results.Ok(ToDto(store, d));
         });
         group.MapGet("/documents/{id}", (string id, HttpContext ctx) =>
         {
@@ -104,7 +108,7 @@ public static class RecordEndpoints
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
             var d = store.GetDocument(id);
             if (d is null || d.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(ToDto(d));
+            return Results.Ok(ToDto(store, d));
         });
         group.MapPut("/documents/{id}", (string id, HttpContext ctx, DocumentUpdateRequest req) =>
         {
@@ -122,7 +126,8 @@ public static class RecordEndpoints
                 Revision = existing.Revision, OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
             };
             store.UpdateDocument(d);
-            return Results.Ok(ToDto(d));
+            store.BumpSyncRevision("document", d.Id);
+            return Results.Ok(ToDto(store, d));
         });
         group.MapPost("/documents/{id}/trash", (string id, HttpContext ctx) =>
         {
@@ -131,6 +136,7 @@ public static class RecordEndpoints
             var trashDoc = store.GetDocument(id);
             if (trashDoc is null || trashDoc.UserId != v.Value.UserId) return Results.NotFound();
             store.TrashDocument(id);
+            store.BumpSyncRevision("document", id);
             return Results.NoContent();
         });
         group.MapPost("/documents/{id}/restore", (string id, HttpContext ctx) =>
@@ -140,6 +146,7 @@ public static class RecordEndpoints
             var doc = store.GetDocument(id);
             if (doc is null || doc.UserId != v.Value.UserId || doc.TrashedAtUtc is null) return Results.NotFound();
             store.RestoreDocument(id, v.Value.UserId);
+            store.BumpSyncRevision("document", id);
             return Results.NoContent();
         });
         group.MapDelete("/documents/{id}", (string id, HttpContext ctx) =>
@@ -149,6 +156,7 @@ public static class RecordEndpoints
             var deleteDoc = store.GetDocument(id);
             if (deleteDoc is null || deleteDoc.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteDocument(id);
+            store.BumpSyncRevision("document", id);
             return Results.NoContent();
         });
         group.MapGet("/documents/{id}/versions", (string id, HttpContext ctx) =>
@@ -210,6 +218,7 @@ public static class RecordEndpoints
                 Revision = doc.Revision, OriginDeviceId = doc.OriginDeviceId, ChangeSeq = doc.ChangeSeq,
             };
             store.UpdateDocument(updated);
+            store.BumpSyncRevision("document", id);
             return Results.Ok(ToDto(version));
         });
         // Download blob of a document (latest version or ?id=versionId).
@@ -240,7 +249,7 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.TaskRead)) return Forbidden();
-            var list = store.ListTasks(v.Value.UserId).Select(ToDto).ToList();
+            var list = store.ListTasks(v.Value.UserId).Select(t => ToDto(store, t)).ToList();
             return Results.Ok(list);
         });
         group.MapPost("/tasks", (HttpContext ctx, TaskCreateRequest req) =>
@@ -255,7 +264,8 @@ public static class RecordEndpoints
                 Status = "todo", CreatedByUserId = v.Value.UserId, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             store.CreateTask(t);
-            return Results.Ok(ToDto(t));
+            store.BumpSyncRevision("task", t.Id);
+            return Results.Ok(ToDto(store, t));
         });
         group.MapGet("/tasks/{id}", (string id, HttpContext ctx) =>
         {
@@ -263,7 +273,7 @@ public static class RecordEndpoints
             if (!v.Value.Perms.Contains(Permissions.TaskRead)) return Forbidden();
             var t = store.GetTask(id);
             if (t is null || t.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(ToDto(t));
+            return Results.Ok(ToDto(store, t));
         });
         group.MapPut("/tasks/{id}", (string id, HttpContext ctx, TaskUpdateRequest req) =>
         {
@@ -281,7 +291,8 @@ public static class RecordEndpoints
                 DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision, OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
             };
             store.UpdateTask(t);
-            return Results.Ok(ToDto(t));
+            store.BumpSyncRevision("task", t.Id);
+            return Results.Ok(ToDto(store, t));
         });
         group.MapDelete("/tasks/{id}", (string id, HttpContext ctx) =>
         {
@@ -290,6 +301,7 @@ public static class RecordEndpoints
             var deleteTask = store.GetTask(id);
             if (deleteTask is null || deleteTask.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteTask(id);
+            store.BumpSyncRevision("task", id);
             return Results.NoContent();
         });
         group.MapPost("/tasks/{id}/complete", (string id, HttpContext ctx) =>
@@ -308,7 +320,8 @@ public static class RecordEndpoints
                 DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision, OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
             };
             store.UpdateTask(t);
-            return Results.Ok(ToDto(t));
+            store.BumpSyncRevision("task", t.Id);
+            return Results.Ok(ToDto(store, t));
         });
 
         // ---------- assets ----------
@@ -316,7 +329,7 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.AssetRead)) return Forbidden();
-            var list = store.ListAssets(v.Value.UserId).Select(ToDto).ToList();
+            var list = store.ListAssets(v.Value.UserId).Select(a => ToDto(store, a)).ToList();
             return Results.Ok(list);
         });
         group.MapPost("/assets", (HttpContext ctx, AssetCreateRequest req) =>
@@ -332,7 +345,8 @@ public static class RecordEndpoints
                 CreatedByUserId = v.Value.UserId, CreatedAtUtc = now, UpdatedAtUtc = now,
             };
             store.CreateAsset(a);
-            return Results.Ok(ToDto(a));
+            store.BumpSyncRevision("asset", a.Id);
+            return Results.Ok(ToDto(store, a));
         });
         group.MapGet("/assets/{id}", (string id, HttpContext ctx) =>
         {
@@ -340,7 +354,7 @@ public static class RecordEndpoints
             if (!v.Value.Perms.Contains(Permissions.AssetRead)) return Forbidden();
             var a = store.GetAsset(id);
             if (a is null || a.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(ToDto(a));
+            return Results.Ok(ToDto(store, a));
         });
         group.MapPut("/assets/{id}", (string id, HttpContext ctx, AssetUpdateRequest req) =>
         {
@@ -358,7 +372,8 @@ public static class RecordEndpoints
                 DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision, OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
             };
             store.UpdateAsset(a);
-            return Results.Ok(ToDto(a));
+            store.BumpSyncRevision("asset", a.Id);
+            return Results.Ok(ToDto(store, a));
         });
         group.MapDelete("/assets/{id}", (string id, HttpContext ctx) =>
         {
@@ -367,6 +382,7 @@ public static class RecordEndpoints
             var deleteAsset = store.GetAsset(id);
             if (deleteAsset is null || deleteAsset.UserId != v.Value.UserId) return Results.NotFound();
             store.DeleteAsset(id);
+            store.BumpSyncRevision("asset", id);
             return Results.NoContent();
         });
         group.MapPost("/assets/{id}/maintenance", (string id, HttpContext ctx, MaintenanceCreateRequest req) =>
@@ -398,7 +414,7 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             if (!v.Value.Perms.Contains(Permissions.DocumentRead)) return Forbidden();
-            var list = store.ListTrashedDocuments(v.Value.UserId).Select(ToDto).ToList();
+            var list = store.ListTrashedDocuments(v.Value.UserId).Select(d => ToDto(store, d)).ToList();
             return Results.Ok(list);
         });
         group.MapPost("/documents/purge", (HttpContext ctx) =>
@@ -414,10 +430,10 @@ public static class RecordEndpoints
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
             // simple search across contracts/documents/tasks/assets
-            var contracts = store.ListContracts(v.Value.UserId).Where(c => c.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || c.Reference.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(ToDto);
-            var docs = store.ListDocuments(v.Value.UserId).Where(d => d.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(ToDto);
-            var tasks = store.ListTasks(v.Value.UserId).Where(t => t.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(ToDto);
-            var assets = store.ListAssets(v.Value.UserId).Where(a => a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(ToDto);
+            var contracts = store.ListContracts(v.Value.UserId).Where(c => c.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || c.Reference.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(c => ToDto(store, c));
+            var docs = store.ListDocuments(v.Value.UserId).Where(d => d.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(d => ToDto(store, d));
+            var tasks = store.ListTasks(v.Value.UserId).Where(t => t.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(t => ToDto(store, t));
+            var assets = store.ListAssets(v.Value.UserId).Where(a => a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(a => ToDto(store, a));
             return Results.Ok(new { contracts, documents = docs, tasks, assets });
         });
     }
@@ -438,9 +454,9 @@ public static class RecordEndpoints
     private static IResult Unauth() => Results.Json(new ApiError(ErrorCodes.Unauthenticated, "Non authentifié."), statusCode: 401);
     private static IResult Forbidden() => Results.Json(new ApiError(ErrorCodes.Forbidden, "Permission refusée."), statusCode: 403);
 
-    private static ContractDto ToDto(Contract c) => new(c.Id, c.UserId, c.Reference, c.Title, c.Parties, c.ContactInfo, c.StartDateUtc, c.EndDateUtc, c.Status, c.CreatedAtUtc, c.UpdatedAtUtc);
-    private static DocumentDto ToDto(Document d) => new(d.Id, d.UserId, d.Title, d.Description, d.MimeType, d.Tags, d.CurrentVersionId, d.CreatedAtUtc, d.UpdatedAtUtc, d.ArchivedAtUtc.HasValue, d.TrashedAtUtc.HasValue);
+    private static ContractDto ToDto(RecordStore store, Contract c) => new(c.Id, c.UserId, c.Reference, c.Title, c.Parties, c.ContactInfo, c.StartDateUtc, c.EndDateUtc, c.Status, c.CreatedAtUtc, c.UpdatedAtUtc, store.SyncRevision("contract", c.Id));
+    private static DocumentDto ToDto(RecordStore store, Document d) => new(d.Id, d.UserId, d.Title, d.Description, d.MimeType, d.Tags, d.CurrentVersionId, d.CreatedAtUtc, d.UpdatedAtUtc, d.ArchivedAtUtc.HasValue, d.TrashedAtUtc.HasValue, store.SyncRevision("document", d.Id));
     private static DocumentVersionDto ToDto(DocumentVersion v) => new(v.Id, v.DocumentId, v.VersionNumber, v.BlobId, v.KeyVersion, v.SizeBytes, v.Sha256, v.MimeType, v.CreatedAtUtc);
-    private static TaskDto ToDto(TaskItem t) => new(t.Id, t.UserId, t.Title, t.Description, t.AssigneeUserId, t.DueAtUtc, (int)t.Priority, t.Status, t.CompletedAtUtc, t.CreatedAtUtc, t.UpdatedAtUtc);
-    private static AssetDto ToDto(Asset a) => new(a.Id, a.UserId, a.Name, a.Description, a.AssetType, a.Identifier, a.PurchaseDateUtc, a.RegistrationInfo, a.ResponsibleUserId, a.Status, a.CreatedAtUtc, a.UpdatedAtUtc);
+    private static TaskDto ToDto(RecordStore store, TaskItem t) => new(t.Id, t.UserId, t.Title, t.Description, t.AssigneeUserId, t.DueAtUtc, (int)t.Priority, t.Status, t.CompletedAtUtc, t.CreatedAtUtc, t.UpdatedAtUtc, store.SyncRevision("task", t.Id));
+    private static AssetDto ToDto(RecordStore store, Asset a) => new(a.Id, a.UserId, a.Name, a.Description, a.AssetType, a.Identifier, a.PurchaseDateUtc, a.RegistrationInfo, a.ResponsibleUserId, a.Status, a.CreatedAtUtc, a.UpdatedAtUtc, store.SyncRevision("asset", a.Id));
 }
