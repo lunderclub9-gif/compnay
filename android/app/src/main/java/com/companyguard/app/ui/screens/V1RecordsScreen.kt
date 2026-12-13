@@ -95,11 +95,49 @@ fun V1RecordsScreen(repository: V1RecordsRepository, onBack: () -> Unit) {
             if (loading) item { CircularProgressIndicator() }
             error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
             when (selected) {
-                RecordTab.TASKS -> items(tasks) { Text("${it.title} — ${it.status}", modifier = Modifier.padding(8.dp)) }
+                RecordTab.TASKS -> items(tasks) { task ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(task.title, style = MaterialTheme.typography.titleMedium)
+                            Text(task.status, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (!task.status.equals("done", ignoreCase = true)) {
+                            OutlinedButton(onClick = {
+                                scope.launch {
+                                    repository.completeTask(task).onFailure {
+                                        error = it.message ?: "Modification impossible."
+                                    }.onSuccess { reload() }
+                                }
+                            }) { Text("Terminer") }
+                        }
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                repository.deleteLocal("task", task.id).onFailure {
+                                    error = it.message ?: "Suppression impossible."
+                                }.onSuccess { reload() }
+                            }
+                        }) { Text("Supprimer") }
+                    }
+                }
                 RecordTab.CALENDAR -> items(calendar) { Text("${it.reminderId} — ${it.dueAtUtc}", modifier = Modifier.padding(8.dp)) }
-                RecordTab.CONTRACTS -> items(contracts) { Text("${it.reference} — ${it.title} (${it.status})", modifier = Modifier.padding(8.dp)) }
-                RecordTab.DOCUMENTS -> items(documents) { Text("${it.title}${it.mimeType?.let { type -> " — $type" } ?: ""}", modifier = Modifier.padding(8.dp)) }
-                RecordTab.ASSETS -> items(assets) { Text("${it.name} — ${it.assetType} (${it.status})", modifier = Modifier.padding(8.dp)) }
+                RecordTab.CONTRACTS -> items(contracts) { record ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${record.reference} — ${record.title} (${record.status})", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { scope.launch { repository.deleteLocal("contract", record.id).onSuccess { reload() }.onFailure { error = it.message } } }) { Text("Supprimer") }
+                    }
+                }
+                RecordTab.DOCUMENTS -> items(documents) { record ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${record.title}${record.mimeType?.let { type -> " — $type" } ?: ""}", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { scope.launch { repository.deleteLocal("document", record.id).onSuccess { reload() }.onFailure { error = it.message } } }) { Text("Supprimer") }
+                    }
+                }
+                RecordTab.ASSETS -> items(assets) { record ->
+                    Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${record.name} — ${record.assetType} (${record.status})", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { scope.launch { repository.deleteLocal("asset", record.id).onSuccess { reload() }.onFailure { error = it.message } } }) { Text("Supprimer") }
+                    }
+                }
             }
             item {
                 Spacer(Modifier.height(8.dp))
