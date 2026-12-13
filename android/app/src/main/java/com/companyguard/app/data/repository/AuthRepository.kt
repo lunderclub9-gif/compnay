@@ -75,6 +75,9 @@ class AuthRepository(
         if (userName.isBlank() || password.isBlank()) {
             return Result.failure(AuthException("Identifiant et mot de passe obligatoires."))
         }
+        // A previous offline logout may still have a refresh token awaiting remote revocation.
+        // This is best effort and must never block a legitimate new login.
+        flushPendingRevocation()
         val api = apiProvider()
             ?: return Result.failure(AuthException("Adresse du serveur non configurée. Saisissez l'adresse du serveur puis réessayez."))
         return try {
@@ -165,12 +168,26 @@ class AuthRepository(
     fun logout() {
         val refreshToken = _refreshToken.value
         val api = runCatching { apiProvider() }.getOrNull()
+        if (!refreshToken.isNullOrBlank()) {
+            // Keep only the encrypted refresh token needed for server-side revocation. Local
+            // access, refresh, device and user session state is still cleared immediately.
+            prefs.edit().putString(KEY_PENDING_REVOKE, refreshToken).apply()
+        }
         clearSession("Déconnexion locale.")
-        if (refreshToken != null && api != null) {
+        if (api != null) {
             scope.launch {
-                runCatching { api.logout(LogoutRequest(refreshToken)) }
+                flushPendingRevocation(api)
             }
         }
+    }
+
+    /**
+     * Retries a logout revocation saved during an offline logout. The token remains encrypted and
+     * is removed only after a successful or already-idempotent server response.
+     */
+    suspend fun flushPendingRevocation(): Boolean {
+        val api = runCatching { apiProvider() }.getOrNull() ?: return false
+        return flushPendingRevocation(api)
     }
 
     /** Clears every local session value and flags the UI so it can return to the login screen. */
@@ -197,6 +214,23 @@ class AuthRepository(
         _sessionExpired.value = false
     }
 
+    private suspend fun flushPendingRevocation(api: ApiService): Boolean {
+        val pending = prefs.getString(KEY_PENDING_REVOKE, null) ?: return true
+        return try {
+            val response = api.logout(LogoutRequest(pending))
+            if (response.isSuccessful) {
+                prefs.edit().remove(KEY_PENDING_REVOKE).apply()
+                true
+            } else {
+                false
+            }
+        } catch (_: IOException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun bearer(token: String) = "Bearer $token"
 
     private fun loginErrorMessage(code: Int): String = when (code) {
@@ -213,5 +247,6 @@ class AuthRepository(
         const val KEY_REFRESH = "refreshToken"
         const val KEY_DEVICE = "deviceId"
         const val KEY_USER = "userName"
+        const val KEY_PENDING_REVOKE = "pendingRefreshRevocation"
     }
 }

@@ -23,6 +23,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         ServiceLocator.init(applicationContext)
 
         val auth = ServiceLocator.authRepository
+        // Logout is local-first. Flush any encrypted revocation left by an offline logout before
+        // checking the active session; a device can be fully logged out and still need this work.
+        if (ServiceLocator.settings.serverBaseUrl != null) {
+            auth.flushPendingRevocation()
+        }
         if (!auth.isLoggedIn) return Result.success()
         if (ServiceLocator.settings.serverBaseUrl == null) return Result.success()
 
