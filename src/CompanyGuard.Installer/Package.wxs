@@ -1,6 +1,5 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall"
-     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
 
     <!--
         COMPANY GUARD installer (M1 prototype).
@@ -68,7 +67,7 @@
                                 ErrorControl="normal"
                                 Account="NT SERVICE\CompanyGuardService"
                                 Interactive="no">
-                    <util:ServiceConfig ServiceSid="unrestricted" OnInstall="yes" />
+                    <ServiceConfig ServiceSid="unrestricted" OnInstall="yes" />
                 </ServiceInstall>
                 <ServiceControl Id="ServiceControl"
                                 Name="CompanyGuardService"
