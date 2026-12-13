@@ -12,6 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/CompanyGuard.Service/CompanyGuard.Service.csproj" />
+    <ProjectReference Include="../../src/CompanyGuard.OfflineSync/CompanyGuard.OfflineSync.csproj" />
     <ProjectReference Include="../CompanyGuard.TestSupport/CompanyGuard.TestSupport.csproj" />
   </ItemGroup>
 </Project>

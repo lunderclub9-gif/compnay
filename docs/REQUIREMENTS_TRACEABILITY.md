@@ -104,7 +104,7 @@ Status legend: IMPLEMENTED / AUTOMATED TESTED / MANUALLY TESTED / NOT RUN / BLOC
 | Device revocation | IMPLEMENTED | `device_revocation` row written on revoke; sync refuses the device. |
 | Safe recovery after interrupted sync | IMPLEMENTED | Watermark stored after each applied page; idempotency keys make push replay safe. |
 | Windows offline queue | IMPLEMENTED | Durable atomic JSON outbox, idempotent replay, ack-only removal, retries and dead letters. Reminder create/update/delete/complete/snooze, task/contract/document/asset create/update/delete, task complete, contract renew, document trash/restore and permanent delete are queued with base revisions and replay through `SyncEntityApplier`. Document uploads are kept as pending local files and replayed with SHA-256 dedupe. |
-| Offline document upload | AUTOMATED TESTED (store); replay IMPLEMENTED | `PendingUploadStoreTests` cover copy, SHA-256, ordering, removal and damaged manifests. The drain runs after each sync. |
+| Offline document upload | AUTOMATED TESTED | `PendingUploadStoreTests` cover the store; `OfflineDrainIntegrationTests` prove the real drain over HTTP: version lands, pending file is removed, a second drain creates no duplicate. |
 
 ## 8. Performance and acceptance
 

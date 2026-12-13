@@ -70,6 +70,10 @@
   every 2 minutes.
 - An item is removed only after the server accepted the version or its SHA-256 was already
   present in the document versions. A failure keeps the item for the next drain.
+- The push client, the upload client and the drain are in `CompanyGuard.OfflineSync`, so the
+  desktop app and the integration tests run the same code. `OfflineDrainIntegrationTests` prove
+  upload completion, no duplicate on a second drain, and queued task/trash replay after the
+  server was unreachable.
 
 ## Limits
 

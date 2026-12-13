@@ -24,8 +24,8 @@ Latest local run (branch `feature/company-guard-offline-sync-hardening`):
 | CompanyGuard.Data.Tests | 8 | 0 | 0 | 8 |
 | CompanyGuard.Updater.Tests | 5 | 0 | 0 | 5 |
 | CompanyGuard.OfflineSync.Tests | 12 | 0 | 0 | 12 |
-| CompanyGuard.Service.Tests | 84 | 0 | 6 | 90 |
-| Total | 121 | 0 | 6 | 127 |
+| CompanyGuard.Service.Tests | 87 | 0 | 6 | 93 |
+| Total | 124 | 0 | 6 | 130 |
 
 The six skipped tests are Windows-only tests. They were not run on Linux.
 

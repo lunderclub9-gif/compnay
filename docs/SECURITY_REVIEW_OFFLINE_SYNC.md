@@ -131,6 +131,9 @@ acceptance and performance results are not claimed.
   manifest, SHA-256). The desktop drain sends each pending version after the next successful
   sync and removes it only after the server accepted it. A version whose SHA-256 is already on
   the server is treated as uploaded, so an unclear outcome does not create a duplicate version.
+- The push transport (`HttpSyncPushClient`), the upload transport (`HttpPendingUploadClient`) and
+  the drain (`PendingUploadDrainer`) live in `CompanyGuard.OfflineSync` and are used by the
+  desktop app, so the integration tests exercise the shipped code, not a copy.
 - Still online-only, with an explicit French message instead of a silent failure:
   document binary download/open (a read; the bytes exist only on the server) and the global
   trash purge (server housekeeping across all trashed documents). Backup and restore screens
@@ -142,8 +145,9 @@ acceptance and performance results are not claimed.
 | --- | --- | --- |
 | .NET build | 0 warnings, 0 errors | `dotnet build CompanyGuard.CrossPlatform.slnx` |
 | Desktop build | 0 warnings, 0 errors | `dotnet build src/CompanyGuard.Desktop/CompanyGuard.Desktop.csproj -p:EnableWindowsTargeting=true` |
-| .NET tests | 121 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
+| .NET tests | 124 passed, 0 failed, 6 skipped (Windows-only) | `dotnet test CompanyGuard.CrossPlatform.slnx` |
 | Sync tests | 16 passed | `SyncEndpointTests` (stale revision, revocation, unsupported type, idempotency, pull, invalid payload, direct write revision, reminder create/complete/snooze, task complete with idempotent replay, document trash/restore/conflict, contract renew endpoint, and create/update/conflict/delete round-trips for task, contract, document and asset) |
+| Drain integration tests | 3 passed | `OfflineDrainIntegrationTests`: pending upload drains over HTTP and removes the pending file; a second drain finds the SHA-256 on the server and creates no duplicate; queued task create+complete survives an unreachable server and replays on reconnect; queued document trash replays with its base revision. |
 | Windows outbox tests | 12 passed | `OfflineSyncServiceTests` (7) and `PendingUploadStoreTests` (5: copy+hash, ordering, removal, damaged manifest, missing file) |
 | Android unit tests | 13 passed | `./gradlew :app:testDebugUnitTest` (`ServerEndpoint` 9, `OutboxPolicy` 4) |
 | Android build | `assembleDebug` success, APK produced | `./gradlew assembleDebug` |
@@ -159,5 +163,6 @@ acceptance and performance results are not claimed.
    server settings use the Keystore. This remains a gap.
 5. Performance on a 4 GB / N100 machine: not measured.
 6. Document binary download/open and the global trash purge still need the service; they show a French message. Document binary upload is queued as a local pending file, not through the JSON push channel.
+7. The drain integration tests use the real HTTPS endpoints with the fixture certificate; a Windows WPF run and a real Android device were still not possible.
 7. The desktop drain was compiled and unit tested but not run in a WPF window on Windows.
 8. The Notifier MSIX package cannot be produced on Linux; the desktop app itself builds with `EnableWindowsTargeting=true`.
