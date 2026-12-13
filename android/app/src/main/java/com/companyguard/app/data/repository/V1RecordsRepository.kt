@@ -46,13 +46,15 @@ class V1RecordsRepository(
             "priority" to priority.coerceIn(0, 2), "status" to "todo"
         ))
 
-    suspend fun createContract(reference: String, title: String, parties: String?, startDateUtc: String?, endDateUtc: String?): Result<String> =
-        createLocal("contract", title, reference, mapOf(
+    suspend fun createContract(reference: String, title: String, parties: String?, startDateUtc: String?, endDateUtc: String?): Result<String> {
+        if (reference.isBlank()) return Result.failure(IllegalArgumentException("La référence du contrat est obligatoire."))
+        return createLocal("contract", title, reference, mapOf(
             "reference" to reference.trim(), "title" to title.trim(),
             "parties" to parties?.trim()?.ifBlank { null }, "contactInfo" to null,
             "startDateUtc" to startDateUtc?.ifBlank { null }, "endDateUtc" to endDateUtc?.ifBlank { null },
             "status" to "draft"
         ))
+    }
 
     suspend fun createDocument(title: String, description: String?, mimeType: String?, tags: String?): Result<String> =
         createLocal("document", title, description, mapOf(
@@ -61,13 +63,15 @@ class V1RecordsRepository(
             "trashed" to false
         ))
 
-    suspend fun createAsset(name: String, description: String?, assetType: String, identifier: String?): Result<String> =
-        createLocal("asset", name, assetType, mapOf(
+    suspend fun createAsset(name: String, description: String?, assetType: String, identifier: String?): Result<String> {
+        if (assetType.isBlank()) return Result.failure(IllegalArgumentException("Le type de bien est obligatoire."))
+        return createLocal("asset", name, assetType, mapOf(
             "name" to name.trim(), "description" to description?.trim()?.ifBlank { null },
             "assetType" to assetType.trim(), "identifier" to identifier?.trim()?.ifBlank { null },
             "purchaseDateUtc" to null, "registrationInfo" to null, "responsibleUserId" to null,
             "status" to "active"
         ))
+    }
 
     suspend fun deleteLocal(type: String, id: String): Result<Unit> {
         val normalized = type.lowercase()
