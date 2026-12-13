@@ -30,6 +30,7 @@ try
 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
 {
     await Console.Error.WriteLineAsync($"COMPANY GUARD: le dossier de données est inaccessible. {exception.Message}");
+    WriteStartupFailure(paths, "Le dossier de données est inaccessible.", exception);
     return 3;
 }
 
@@ -57,6 +58,7 @@ if (OperatingSystem.IsWindows())
     if (!hardened)
     {
         await Console.Error.WriteLineAsync("COMPANY GUARD: les permissions des dossiers de données n'ont pas pu être appliquées.");
+        WriteStartupFailure(paths, "Les permissions des dossiers de données n'ont pas pu être appliquées.");
         return 5;
     }
 }
@@ -93,10 +95,28 @@ catch (ServiceStartupException exception)
 {
     await Console.Error.WriteLineAsync(
         $"COMPANY GUARD: démarrage refusé à l'étape « {exception.Step} ». {exception.InnerException?.Message}");
+    WriteStartupFailure(paths, $"Démarrage refusé à l'étape « {exception.Step} ».", exception);
     return 1;
 }
 catch (Exception exception)
 {
     await Console.Error.WriteLineAsync($"COMPANY GUARD: erreur fatale. {exception.Message}");
+    WriteStartupFailure(paths, "Erreur fatale au démarrage.", exception);
     return 1;
+}
+
+
+static void WriteStartupFailure(GuardPaths paths, string message, Exception? exception = null)
+{
+    try
+    {
+        Directory.CreateDirectory(paths.LogDirectory);
+        var logPath = Path.Combine(paths.LogDirectory, "service-startup.log");
+        var detail = exception?.ToString() ?? message;
+        File.AppendAllText(logPath, $"[{DateTimeOffset.UtcNow:O}] {message}{Environment.NewLine}{detail}{Environment.NewLine}{Environment.NewLine}");
+    }
+    catch
+    {
+        // Diagnostics must never hide the original startup failure.
+    }
 }
