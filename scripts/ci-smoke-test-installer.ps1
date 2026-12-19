@@ -8,6 +8,18 @@ if (-not (Test-Path $msi)) { throw "MSI introuvable: $msi" }
 $installLog = Join-Path $env:RUNNER_TEMP 'company-guard-install.log'
 $uninstallLog = Join-Path $env:RUNNER_TEMP 'company-guard-uninstall.log'
 $quotedMsi = '"' + $msi + '"'
+$desktopRoots = @(
+    [Environment]::GetFolderPath('DesktopDirectory'),
+    [Environment]::GetFolderPath('CommonDesktopDirectory')
+) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+$startMenuRoots = @(
+    [Environment]::GetFolderPath('StartMenu'),
+    [Environment]::GetFolderPath('CommonStartMenu')
+) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Unique
+$desktopShortcutCandidates = @($desktopRoots | ForEach-Object { Join-Path $_ 'COMPANY GUARD.lnk' })
+$startMenuShortcutCandidates = @($startMenuRoots | ForEach-Object { Join-Path $_ 'Programs/COMPANY GUARD/COMPANY GUARD.lnk' })
+$desktopProcessIdsBeforeLaunch = @(Get-Process -Name 'CompanyGuard.Desktop' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+$preservationMarker = Join-Path (Join-Path $env:ProgramData 'CompanyGuard') 'installer-smoke-test-preserved.txt'
 $installArgs = @('/i', $quotedMsi, '/qn', '/norestart', '/l*v', ('"' + $installLog + '"'))
 $install = Start-Process -FilePath 'msiexec.exe' -ArgumentList $installArgs -Wait -PassThru
 if ($install.ExitCode -notin @(0, 3010)) {
@@ -18,24 +30,32 @@ if ($install.ExitCode -notin @(0, 3010)) {
 
 try {
     $service = Get-Service -Name 'CompanyGuardService' -ErrorAction Stop
-    try {
-        Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
+    $serviceConfiguration = Get-CimInstance Win32_Service -Filter "Name='CompanyGuardService'"
+    if (-not $serviceConfiguration -or $serviceConfiguration.StartMode -ne 'Auto') {
+        throw 'CompanyGuardService n’est pas configuré pour démarrer automatiquement avec Windows.'
     }
-    catch {
-        sc.exe queryex CompanyGuardService
-        sc.exe qsidtype CompanyGuardService
-        sc.exe showsid CompanyGuardService
-        $startupLog = Join-Path $env:ProgramData 'CompanyGuard/logs/service-startup.log'
-        if (Test-Path $startupLog) { Get-Content $startupLog -Tail 100 }
-        $dataRoot = Join-Path $env:ProgramData 'CompanyGuard'
-        if (Test-Path $dataRoot) { icacls $dataRoot }
-        Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
-            Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List
-        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
-            Where-Object { $_.ProviderName -match 'CompanyGuard|\.NET Runtime|Application Error' } |
-            Select-Object TimeCreated, ProviderName, Id, Message | Format-List
-        throw
+
+    if ($service.Status -ne 'Running') {
+        try {
+            Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
+        }
+        catch {
+            sc.exe queryex CompanyGuardService
+            sc.exe qsidtype CompanyGuardService
+            sc.exe showsid CompanyGuardService
+            $startupLog = Join-Path $env:ProgramData 'CompanyGuard/logs/service-startup.log'
+            if (Test-Path $startupLog) { Get-Content $startupLog -Tail 100 }
+            $dataRoot = Join-Path $env:ProgramData 'CompanyGuard'
+            if (Test-Path $dataRoot) { icacls $dataRoot }
+            Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+                Select-Object TimeCreated, Id, LevelDisplayName, Message | Format-List
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-5) } -MaxEvents 20 -ErrorAction SilentlyContinue |
+                Where-Object { $_.ProviderName -match 'CompanyGuard|\.NET Runtime|Application Error' } |
+                Select-Object TimeCreated, ProviderName, Id, Message | Format-List
+            throw
+        }
     }
+
     $deadline = (Get-Date).AddSeconds(30)
     while ($service.Status -ne 'Running' -and (Get-Date) -lt $deadline) {
         Start-Sleep -Seconds 1
@@ -50,11 +70,61 @@ try {
     $serviceExe = Join-Path $programFiles 'COMPANY GUARD/Service/CompanyGuard.Service.exe'
     if (-not (Test-Path $desktopExe)) { throw "Application desktop absente: $desktopExe" }
     if (-not (Test-Path $serviceExe)) { throw "Exécutable service absent: $serviceExe" }
+    $health = Invoke-RestMethod -Uri 'https://localhost:7443/api/v1/health' -SkipCertificateCheck -TimeoutSec 10
+    if ($health.Status -ne 'ok') { throw 'Le service local ne répond pas avec un état sain.' }
+
+    $arpEntry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DisplayName -eq 'COMPANY GUARD' } |
+        Select-Object -First 1
+    if (-not $arpEntry) { throw 'COMPANY GUARD n’est pas enregistrée dans les applications installées de Windows.' }
+
+    $desktopShortcutPath = $desktopShortcutCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $desktopShortcutPath) { throw 'Raccourci COMPANY GUARD absent du Bureau.' }
+    $startMenuShortcutPath = $startMenuShortcutCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $startMenuShortcutPath) { throw 'Raccourci COMPANY GUARD absent du menu Démarrer.' }
+
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($shortcutPath in @($desktopShortcutPath, $startMenuShortcutPath)) {
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        if ([IO.Path]::GetFullPath($shortcut.TargetPath) -ne [IO.Path]::GetFullPath($desktopExe)) {
+            throw "Le raccourci ne cible pas l’application WPF installée: $shortcutPath"
+        }
+        if ([string]::IsNullOrWhiteSpace($shortcut.IconLocation)) {
+            throw "L’icône officielle n’est pas configurée sur le raccourci: $shortcutPath"
+        }
+    }
 
     $dataRoot = Join-Path $env:ProgramData 'CompanyGuard'
     if (-not (Test-Path $dataRoot)) { throw "Dossier de données absent: $dataRoot" }
+    Set-Content -Path $preservationMarker -Value 'preserve across uninstall' -Encoding ascii
+
+    Write-Host 'Launching the installed WPF application through its desktop shortcut.'
+    Start-Process -FilePath $desktopShortcutPath -ErrorAction Stop | Out-Null
+    $launchDeadline = (Get-Date).AddSeconds(30)
+    $desktopProcess = $null
+    do {
+        $desktopProcess = Get-Process -Name 'CompanyGuard.Desktop' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Id -notin $desktopProcessIdsBeforeLaunch } |
+            Select-Object -First 1
+        if ($desktopProcess) { $desktopProcess.Refresh() }
+        if (-not $desktopProcess -or $desktopProcess.MainWindowHandle -eq 0 -or
+            $desktopProcess.MainWindowTitle -ne 'COMPANY GUARD') {
+            Start-Sleep -Seconds 1
+        }
+    } while ((-not $desktopProcess -or $desktopProcess.MainWindowHandle -eq 0 -or
+        $desktopProcess.MainWindowTitle -ne 'COMPANY GUARD') -and (Get-Date) -lt $launchDeadline)
+
+    if (-not $desktopProcess -or $desktopProcess.MainWindowHandle -eq 0 -or
+        $desktopProcess.MainWindowTitle -ne 'COMPANY GUARD') {
+        throw 'L’interface WPF ne s’est pas ouverte via le raccourci du Bureau.'
+    }
+    Write-Host "Verified WPF window '$($desktopProcess.MainWindowTitle)' launched from $desktopShortcutPath."
 }
 finally {
+    Get-Process -Name 'CompanyGuard.Desktop' -ErrorAction SilentlyContinue |
+        Where-Object { $_.Id -notin $desktopProcessIdsBeforeLaunch } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+
     $uninstallArgs = @('/x', $quotedMsi, '/qn', '/norestart', '/l*v', ('"' + $uninstallLog + '"'))
     $uninstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList $uninstallArgs -Wait -PassThru
     if ($uninstall.ExitCode -notin @(0, 3010)) {
@@ -66,8 +136,15 @@ finally {
 if (Get-Service -Name 'CompanyGuardService' -ErrorAction SilentlyContinue) {
     throw 'Le service CompanyGuardService existe encore après désinstallation.'
 }
-if (-not (Test-Path (Join-Path $env:ProgramData 'CompanyGuard'))) {
+if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.DisplayName -eq 'COMPANY GUARD' }) {
+    throw 'COMPANY GUARD est toujours enregistrée dans les applications installées après désinstallation.'
+}
+if (-not (Test-Path $preservationMarker)) {
     throw 'Les données persistantes ont été supprimées pendant la désinstallation.'
 }
+if (($desktopShortcutCandidates + $startMenuShortcutCandidates | Where-Object { Test-Path $_ }).Count -gt 0) {
+    throw 'Un raccourci COMPANY GUARD subsiste après désinstallation.'
+}
 
-Write-Host 'MSI install/uninstall smoke test passed; service lifecycle verified and ProgramData preserved.'
+Write-Host 'MSI install/uninstall smoke test passed; automatic service startup, desktop and Start Menu shortcuts, direct WPF launch, and company data preservation verified.'
