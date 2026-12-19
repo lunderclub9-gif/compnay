@@ -88,7 +88,9 @@ var options = new ServiceHostOptions
 try
 {
     await using var runtime = await ServiceHostFactory.BuildAsync(options);
-    await runtime.Application.RunAsync();
+    // ServiceHostFactory.BuildAsync already starts the host. Wait for shutdown instead of
+    // calling RunAsync, which would attempt to start the same host a second time.
+    await runtime.Application.WaitForShutdownAsync();
     return 0;
 }
 catch (ServiceStartupException exception)
