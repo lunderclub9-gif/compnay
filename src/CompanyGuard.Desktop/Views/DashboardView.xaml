@@ -16,6 +16,7 @@
             <TextBlock Text="{Binding ContractsCount, StringFormat='Contrats : {0}'}" Margin="0,0,0,4"/>
             <TextBlock Text="{Binding DocumentsCount, StringFormat='Documents : {0}'}" Margin="0,0,0,4"/>
             <TextBlock Text="{Binding AssetsCount, StringFormat='Biens : {0}'}" Margin="0,0,0,4"/>
+            <TextBlock Text="{Binding VehiclesCount, StringFormat='Véhicules : {0}'}" Margin="0,0,0,4"/>
             <TextBlock Text="{Binding RemindersCount, StringFormat='Rappels : {0}'}" Margin="0,0,0,4"/>
             <TextBlock Text="{Binding BackupsCount, StringFormat='Sauvegardes : {0}'}" Margin="0,0,0,4"/>
         </StackPanel>

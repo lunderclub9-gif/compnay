@@ -84,6 +84,7 @@ public static class ServiceHostFactory
             schemaVersion = result.ToVersion;
             Console.WriteLine($"Migrations: {result.FromVersion} -> {result.ToVersion} ({result.Applied.Count} appliquée(s), sauvegarde: {result.BackupPath ?? "aucune"}).");
             CatalogSeeder.Apply(factory);
+            var employeeStore = new EmployeeStore(factory);
         }
         catch (SchemaNewerThanApplicationException exception)
         {
@@ -215,8 +216,16 @@ public static class ServiceHostFactory
         var identityStore = new CompanyGuard.Service.Identity.IdentityStore(factory);
         var accessTokenStore = new CompanyGuard.Service.Identity.AccessTokenStore();
 
-        MapEndpoints(application, state, factory);
+        var employeeStore = new EmployeeStore(factory);
+        var vehicleStore = new VehicleStore(factory);
+
+        MapEndpoints(application, state, factory, employeeStore, vehicleStore, identityStore, accessTokenStore);
         SetupEndpoints.Map(application, state, tokenStore, recoveryKits, identityStore);
+
+        CompanyGuard.Service.Records.EmployeeEndpoints.Map(application, employeeStore, identityStore, accessTokenStore);
+        CompanyGuard.Service.Records.VehicleEndpoints.Map(application, vehicleStore, identityStore, accessTokenStore);
+        CompanyGuard.Service.Records.MaintenanceReminderEndpoints.Map(application, vehicleStore, reminderStore, identityStore, accessTokenStore);
+        CompanyGuard.Service.Records.MaintenanceReminderEndpoints.Map(application, vehicleStore, reminderStore, identityStore, accessTokenStore);
 
         CompanyGuard.Service.Identity.AuthEndpoints.Map(application, identityStore, accessTokenStore);
         CompanyGuard.Service.Identity.PairingEndpoints.Map(application, identityStore, accessTokenStore);
@@ -239,7 +248,7 @@ public static class ServiceHostFactory
         return new ServiceRuntime(application, state, certificateAuthority, pipeServer);
     }
 
-    private static void MapEndpoints(WebApplication application, StartupState state, SqliteConnectionFactory factory)
+    private static void MapEndpoints(WebApplication application, StartupState state, SqliteConnectionFactory factory, EmployeeStore employeeStore, VehicleStore vehicleStore, IdentityStore identityStore, AccessTokenStore accessTokenStore)
     {
         application.MapGet("/health", () => Health(state, factory));
         application.MapGet("/api/v1/health", () => Health(state, factory));

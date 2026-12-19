@@ -180,13 +180,91 @@ public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
         return await resp.Content.ReadFromJsonAsync<List<DocumentDto>>(ct) ?? new List<DocumentDto>();
     }
 
-    public async Task<IReadOnlyList<AssetDto>> ListAssetsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<EmployeeDto>> ListEmployeesAsync(CancellationToken ct = default)
     {
-        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Assets.List);
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Employees.List);
         AddAuth(req);
         var resp = await _http.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return Array.Empty<AssetDto>();
-        return await resp.Content.ReadFromJsonAsync<List<AssetDto>>(ct) ?? new List<AssetDto>();
+        if (!resp.IsSuccessStatusCode) return Array.Empty<EmployeeDto>();
+        return await resp.Content.ReadFromJsonAsync<List<EmployeeDto>>(ct) ?? new List<EmployeeDto>();
+    }
+
+    public async Task<EmployeeDto?> CreateEmployeeAsync(EmployeeCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Employees.Create)
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<EmployeeDto>(ct);
+    }
+
+    public async Task<EmployeeDto?> UpdateEmployeeAsync(string id, EmployeeUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Employees.Update(id))
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<EmployeeDto>(ct);
+    }
+
+    public async Task<bool> DeactivateEmployeeAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Employees.Deactivate(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<bool> ReactivateEmployeeAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Employees.Reactivate(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<bool> DeleteEmployeeAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Employees.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
+    public async Task<IReadOnlyList<VehicleDto>> ListVehiclesAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Vehicles.List);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return Array.Empty<VehicleDto>();
+        return await resp.Content.ReadFromJsonAsync<List<VehicleDto>>(ct) ?? new List<VehicleDto>();
+    }
+
+    public async Task<IReadOnlyList<MaintenanceDto>> ListVehicleMaintenanceAsync(string vehicleId, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Vehicles.Maintenance(vehicleId));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return Array.Empty<MaintenanceDto>();
+        return await resp.Content.ReadFromJsonAsync<List<MaintenanceDto>>(ct) ?? new List<MaintenanceDto>();
+    }
+
+    public async Task<VehicleDto?> CreateVehicleAsync(VehicleCreateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, ApiRoutes.Vehicles.Create)
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<VehicleDto>(ct);
     }
 
     public async Task<object?> SearchAsync(string q, CancellationToken ct = default)
