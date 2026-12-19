@@ -27,7 +27,7 @@ CREATE INDEX ix_vehicle_active ON vehicle (status, deleted_at_utc);
 CREATE INDEX ix_vehicle_type ON vehicle (vehicle_type);
 CREATE INDEX ix_vehicle_registration ON vehicle (registration);
 
-CREATE TABLE maintenance_record (
+CREATE TABLE IF NOT EXISTS maintenance_record (
     id                  TEXT    NOT NULL PRIMARY KEY,
     vehicle_id          TEXT    NOT NULL REFERENCES vehicle (id) ON DELETE CASCADE ON UPDATE CASCADE,
     performed_at_utc    TEXT    NOT NULL,
@@ -39,5 +39,3 @@ CREATE TABLE maintenance_record (
     deleted_at_utc      TEXT    NULL
 ) STRICT;
 
-CREATE INDEX ix_maintenance_vehicle ON maintenance_record (vehicle_id);
-CREATE INDEX ix_maintenance_next_due ON maintenance_record (next_due_utc);
