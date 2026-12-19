@@ -110,7 +110,7 @@ jobs:
       - name: Run Android unit tests and build APK
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleDebugAndroidTest
       - name: Generate APK SHA-256 checksum
-        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+        run: (cd app/build/outputs/apk/debug && sha256sum app-debug.apk > app-debug.apk.sha256)
       - name: Upload debug APK (development signing only)
         uses: actions/upload-artifact@v4
         with:
