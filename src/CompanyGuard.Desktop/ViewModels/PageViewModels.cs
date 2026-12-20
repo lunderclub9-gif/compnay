@@ -57,7 +57,7 @@ public partial class DashboardViewModel : ObservableObject
             TasksCount = (await _api.ListTasksAsync()).Count;
             ContractsCount = (await _api.ListContractsAsync()).Count;
             DocumentsCount = (await _api.ListDocumentsAsync()).Count;
-            AssetsCount = (await _api.ListAssetsAsync()).Count;
+            AssetsCount = (await _api.ListVehiclesAsync()).Count;
             RemindersCount = (await _api.ListRemindersAsync()).Count;
             BackupsCount = (await _api.ListBackupsAsync()).Count;
             Status = "Tableau de bord";
@@ -1388,7 +1388,6 @@ public partial class AssetsViewModel : ObservableObject
         _sync = sync;
     }
 }
-
 public partial class SearchViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
