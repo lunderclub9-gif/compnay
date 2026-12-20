@@ -2,10 +2,11 @@
      xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
 
     <!--
-        COMPANY GUARD installer (M1 prototype).
+        COMPANY GUARD Windows desktop installer.
 
         Install order: files, service account ACLs, service install with automatic start,
-        firewall rule for the LAN port, Start menu shortcut for the notifier AUMID.
+        firewall rule for the LAN port, desktop and Start menu shortcuts for the WPF app,
+        plus the notifier AUMID shortcut.
         Uninstall order: service stop and delete, shortcut removal, AUMID removal. The data
         directory C:\ProgramData\CompanyGuard is kept unless the administrator deletes it.
 
@@ -22,6 +23,8 @@
 
         <MajorUpgrade DowngradeErrorMessage="Une version plus récente de COMPANY GUARD est déjà installée." />
         <MediaTemplate EmbedCab="yes" />
+        <Icon Id="CompanyGuardAppIcon" SourceFile="..\CompanyGuard.Desktop\Resources\companyguard.ico" />
+        <Property Id="ARPPRODUCTICON" Value="CompanyGuardAppIcon" />
 
         <Feature Id="Main" Title="COMPANY GUARD" Level="1">
             <ComponentGroupRef Id="ServiceFiles" />
@@ -44,6 +47,8 @@
         <StandardDirectory Id="ProgramMenuFolder">
             <Directory Id="CompanyGuardMenu" Name="COMPANY GUARD" />
         </StandardDirectory>
+
+        <StandardDirectory Id="DesktopFolder" />
 
         <StandardDirectory Id="CommonAppDataFolder">
             <Directory Id="DATAROOTFOLDER" Name="CompanyGuard" />
@@ -71,6 +76,7 @@
                 </ServiceInstall>
                 <ServiceControl Id="ServiceControl"
                                 Name="CompanyGuardService"
+                                Start="install"
                                 Stop="both"
                                 Remove="uninstall"
                                 Wait="yes" />
@@ -101,10 +107,20 @@
         <ComponentGroup Id="Shortcuts">
             <Component Id="DesktopShortcut" Directory="CompanyGuardMenu" Guid="*">
                 <Shortcut Id="DesktopShortcutLink"
+                          Directory="DesktopFolder"
                           Name="COMPANY GUARD"
                           Description="COMPANY GUARD"
                           Target="[DESKTOPDIR]CompanyGuard.Desktop.exe"
-                          WorkingDirectory="DESKTOPDIR" />
+                          WorkingDirectory="DESKTOPDIR"
+                          Icon="CompanyGuardAppIcon"
+                          IconIndex="0" />
+                <Shortcut Id="StartMenuDesktopShortcutLink"
+                          Name="COMPANY GUARD"
+                          Description="COMPANY GUARD"
+                          Target="[DESKTOPDIR]CompanyGuard.Desktop.exe"
+                          WorkingDirectory="DESKTOPDIR"
+                          Icon="CompanyGuardAppIcon"
+                          IconIndex="0" />
                 <Shortcut Id="NotifierShortcutLink"
                           Name="COMPANY GUARD — Notifications"
                           Description="Affiche les notifications de COMPANY GUARD."

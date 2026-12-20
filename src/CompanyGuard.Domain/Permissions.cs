@@ -47,6 +47,10 @@ public static class Permissions
     // Employee management
     public const string EmployeeRead = "employee.read";
     public const string EmployeeManage = "employee.manage";
+    public const string EmployeeList = "employee.list";
+    public const string EmployeeSearch = "employee.search";
+    public const string EmployeeDeactivate = "employee.deactivate";
+    public const string EmployeeReactivate = "employee.reactivate";
 
     /// <summary>Every permission code known to this build.</summary>
     public static IReadOnlyList<string> All { get; } =
@@ -64,12 +68,10 @@ public static class Permissions
     ];
 
     /// <summary>Employee permissions, for use by role catalogs and administration helpers.</summary>
-    public static IReadOnlyList<string> EmployeeAll { get; } = [EmployeeRead, EmployeeManage];
-
-    public const string EmployeeList = "employee.list";
-    public const string EmployeeSearch = "employee.search";
-    public const string EmployeeDeactivate = "employee.deactivate";
-    public const string EmployeeReactivate = "employee.reactivate";
+    public static IReadOnlyList<string> EmployeeAll { get; } =
+    [
+        EmployeeRead, EmployeeManage, EmployeeList, EmployeeSearch, EmployeeDeactivate, EmployeeReactivate,
+    ];
 
     public static bool IsEmployeeManagement(string permission) =>
         permission is EmployeeRead or EmployeeManage or EmployeeList or EmployeeSearch or EmployeeDeactivate or EmployeeReactivate;

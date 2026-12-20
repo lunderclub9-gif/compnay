@@ -111,6 +111,8 @@ public static class CatalogSeeder
         [Permissions.AuditRead] = "Consulter le journal d'audit",
         [Permissions.SettingsWrite] = "Modifier les paramètres",
         [Permissions.SecurityManage] = "Gérer la sécurité du serveur",
+        [Permissions.VehicleRead] = "Consulter les véhicules",
+        [Permissions.VehicleManage] = "Gérer les véhicules",
         [Permissions.EmployeeRead] = "Consulter les employés",
         [Permissions.EmployeeManage] = "Gérer les employés",
         [Permissions.EmployeeList] = "Lister les employés",

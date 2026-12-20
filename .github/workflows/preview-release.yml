@@ -1,0 +1,133 @@
+name: COMPANY GUARD preview release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - v1.0.0-preview.1
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    name: Run full CI and build installers
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  publish:
+    name: Publish GitHub pre-release
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v4
+
+      - name: Download Windows MSI and checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: company-guard-windows-msi-unsigned
+          path: release-assets/windows
+
+      - name: Download Android APK and checksum
+        uses: actions/download-artifact@v4
+        with:
+          name: company-guard-android-debug-apk
+          path: release-assets/android
+
+      - name: Validate release assets and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          windows_dir="release-assets/windows"
+          android_dir="release-assets/android"
+          windows_msi="$windows_dir/COMPANY-GUARD-Setup.msi"
+          windows_checksum="$windows_msi.sha256"
+          android_apk="$android_dir/app-debug.apk"
+          android_checksum="$android_apk.sha256"
+
+          for file in "$windows_msi" "$windows_checksum" "$android_apk" "$android_checksum"; do
+            test -s "$file" || { echo "::error::Required release asset is missing or empty: $file"; exit 1; }
+          done
+
+          (cd "$windows_dir" && sha256sum --check "$(basename "$windows_checksum")")
+          (cd "$android_dir" && sha256sum --check "$(basename "$android_checksum")")
+
+      - name: Select release tag
+        shell: bash
+        env:
+          RELEASE_TAG: v1.0.0-preview.1
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            if [[ "$GITHUB_REF_TYPE" != "tag" || "$GITHUB_REF_NAME" != "$RELEASE_TAG" ]]; then
+              echo "::error::This workflow only publishes $RELEASE_TAG."
+              exit 1
+            fi
+          else
+            set +e
+            git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1
+            tag_lookup_status=$?
+            set -e
+            if [[ "$tag_lookup_status" -eq 0 ]]; then
+              echo "::error::Refusing to overwrite existing tag $RELEASE_TAG."
+              exit 1
+            fi
+            if [[ "$tag_lookup_status" -ne 2 ]]; then
+              echo "::error::Unable to verify whether tag $RELEASE_TAG already exists."
+              exit 1
+            fi
+          fi
+
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          cat > "$notes" <<'EOF'
+          COMPANY GUARD — V1.0.0 PREVIEW
+
+          - Windows MSI installer.
+          - Android APK installer.
+          - SHA-256 checksums included.
+          - Windows and Android builds verified through GitHub Actions.
+
+          Important:
+          - Windows MSI is currently unsigned.
+          - Android APK is development/debug signed.
+          - This is a preview release for testing, not a production-certified stable release.
+
+          Installation:
+          - **Windows:** Download `COMPANY-GUARD-Setup.msi` and run it with administrator privileges. The installer sets up the COMPANY GUARD service. Uninstalling the application preserves its data in `C:\ProgramData\CompanyGuard`.
+          - **Android:** On Android 8.0 or later, allow installation from the app that opened the download, then open `app-debug.apk` and accept the installation prompts. This development-signed APK is not a production Play Store build.
+          EOF
+
+          gh release create "$RELEASE_TAG" \
+            release-assets/windows/COMPANY-GUARD-Setup.msi \
+            release-assets/android/app-debug.apk \
+            release-assets/windows/COMPANY-GUARD-Setup.msi.sha256 \
+            release-assets/android/app-debug.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "COMPANY GUARD v1.0.0 Preview" \
+            --notes-file "$notes" \
+            --prerelease \
+            --target "$GITHUB_SHA"
+
+          release_url="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
+          echo "GitHub Release: $release_url"
+          {
+            echo "## COMPANY GUARD v1.0.0 Preview"
+            echo
+            echo "Published as a pre-release: [$release_url]($release_url)"
+            echo
+            echo "Source commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
