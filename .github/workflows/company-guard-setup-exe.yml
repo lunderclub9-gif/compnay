@@ -41,7 +41,7 @@ jobs:
           $proc = Start-Process pwsh -ArgumentList '-NoProfile','-File', (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer/build.ps1') -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -WorkingDirectory $env:GITHUB_WORKSPACE
           $code = $proc.ExitCode
           if ($code -ne 0) {
-            $all = @((Get-Content $log -ErrorAction SilentlyContinue), (Get-Content $err -ErrorAction SilentlyContinue))
+            $all = (Get-Content $log -ErrorAction SilentlyContinue) + (Get-Content $err -ErrorAction SilentlyContinue)
             $relevant = $all | Where-Object { $_ -match 'error|wix|bundle|WIX' } | Select-Object -Last 25
             $tailErr = (Get-Content $err -Tail 10 -ErrorAction SilentlyContinue) -join ' || '
             $msg = "BUILD FAILED exit=$code RELEVANT=[$($relevant -join ' || ')] STDERR=[$tailErr]"
