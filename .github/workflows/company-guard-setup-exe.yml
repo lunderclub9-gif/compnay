@@ -58,15 +58,25 @@ jobs:
             exit 1
           }
 
-      - name: Verify installer EXE
+      - name: Verify Burn bundle and embedded MSI payload
         shell: pwsh
         run: |
           $exe = 'src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe'
           if (-not (Test-Path $exe)) { throw 'COMPANY-GUARD-Setup.exe manquant.' }
           $bytes = [IO.File]::ReadAllBytes($exe)
-          if ($bytes.Length -lt 1048576) { throw 'COMPANY-GUARD-Setup.exe trop petit.' }
+          if ($bytes.Length -lt 512KB) { throw "Burn EXE is unexpectedly small ($($bytes.Length) bytes)." }
           if ([char]$bytes[0] -ne 'M' -or [char]$bytes[1] -ne 'Z') { throw 'COMPANY-GUARD-Setup.exe n''est pas un executable PE.' }
-          Write-Host "Verified $exe ($($bytes.Length) bytes)."
+
+          # A valid Burn bundle must contain the MSI payload, not merely a PE bootstrapper stub.
+          $extractDir = Join-Path $env:RUNNER_TEMP 'verify-burn-payload'
+          if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+          & wix burn extract -o $extractDir -oba $extractDir $exe
+          if ($LASTEXITCODE -ne 0) { throw "WiX could not extract the Burn bundle (exit $LASTEXITCODE)." }
+          $msi = @(Get-ChildItem $extractDir -Recurse -File -Filter '*.msi')
+          if ($msi.Count -ne 1) { throw "Expected exactly one embedded MSI payload; found $($msi.Count)." }
+          if ($msi[0].Length -lt 10MB) { throw "Extracted MSI payload is unexpectedly small ($($msi[0].Length) bytes)." }
+          Write-Host "Verified Burn PE ($($bytes.Length) bytes) and embedded MSI payload ($($msi[0].Length) bytes)."
 
       - name: Generate installer EXE SHA-256 checksum
         shell: pwsh
