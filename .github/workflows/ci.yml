@@ -201,11 +201,35 @@ PY
           fi
           echo "$DIAG"
           echo "$DIAG" > ci-diagnostic.txt
-          git config user.email "ci@freebuff.com"
-          git config user.name "Freebuff CI"
-          git add ci-diagnostic.txt
-          git commit -m "ci: diagnostic [skip ci]" || true
-          git push || true
+          python3 - "$DIAG" <<'PY'
+import sys, json, os, base64, urllib.request
+body=sys.argv[1]
+token=os.environ.get("GITHUB_TOKEN","")
+content=base64.b64encode(body.encode()).decode()
+# get existing sha if file exists
+sha=None
+try:
+    g=urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt?ref=feature/company-guard-v1-complete")
+    g.add_header("Authorization", f"token {token}")
+    with urllib.request.urlopen(g) as r:
+        sha=json.loads(r.read()).get("sha")
+except Exception:
+    pass
+payload={"message":"ci: diagnostic [skip ci]","content":content,"branch":"feature/company-guard-v1-complete"}
+if sha: payload["sha"]=sha
+data=json.dumps(payload).encode()
+req=urllib.request.Request(
+    "https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt",
+    data=data, method="PUT")
+req.add_header("Authorization", f"token {token}")
+req.add_header("Accept", "application/vnd.github+json")
+req.add_header("Content-Type", "application/json")
+try:
+    with urllib.request.urlopen(req) as r:
+        print("file written", r.status)
+except Exception as e:
+    print("put failed", e)
+PY
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
