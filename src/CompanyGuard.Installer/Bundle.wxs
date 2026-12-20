@@ -1,35 +1,23 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal">
 
-    <!--
-        COMPANY GUARD single-file Windows installer (Burn bundle).
-
-        This bundle embeds the MSI produced by Package.wxs so the user downloads one
-        executable, COMPANY-GUARD-Setup.exe, instead of an MSI. The bundle does not
-        change the installed product: it only wraps the existing MSI, which keeps the
-        virtual service account, ACLs, firewall rule and data preservation unchanged.
-    -->
     <Bundle Name="COMPANY GUARD"
             Version="1.0.0.0"
             Manufacturer="COMPANY GUARD"
             UpgradeCode="A1B2C3D4-E5F6-7890-ABCD-EF1234567890"
-            Compressed="yes"
-            IconSourceFile="..\CompanyGuard.Desktop\Resources\companyguard.ico">
+            Compressed="yes">
 
         <BootstrapperApplication>
             <bal:WixStandardBootstrapperApplication
                 LicenseUrl=""
                 Theme="hyperlinkLicense"
-                SuppressOptionsUI="yes"
                 ShowVersion="yes" />
         </BootstrapperApplication>
 
         <Chain>
             <MsiPackage Id="CompanyGuardMsi"
                         SourceFile="COMPANY-GUARD-Setup.msi"
-                        Compressed="yes"
-                        Vital="yes"
-                        DisplayInternalUI="no" />
+                        Vital="yes" />
         </Chain>
     </Bundle>
 </Wix>

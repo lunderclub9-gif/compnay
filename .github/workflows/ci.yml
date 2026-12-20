@@ -194,7 +194,19 @@ jobs:
           "C:\Users\runneradmin\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build and validate Windows installer
         shell: pwsh
-        run: ./src/CompanyGuard.Installer/build.ps1
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'build.log'
+          $err = Join-Path $env:RUNNER_TEMP 'build.err'
+          $proc = Start-Process pwsh -ArgumentList '-NoProfile','-File', (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer/build.ps1') -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -WorkingDirectory $env:GITHUB_WORKSPACE
+          $code = $proc.ExitCode
+          if ($code -ne 0) {
+            $tailOut = (Get-Content $log -Tail 30 -ErrorAction SilentlyContinue) -join ' || '
+            $tailErr = (Get-Content $err -Tail 30 -ErrorAction SilentlyContinue) -join ' || '
+            $msg = "BUILD FAILED exit=$code STDERR=[$tailErr] STDOUT=[$tailOut]"
+            if ($msg.Length -gt 900) { $msg = $msg.Substring(0,900) }
+            Write-Host "::error::$msg"
+            exit 1
+          }
       - name: Install, verify, and uninstall MSI on Windows runner
         shell: pwsh
         run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/scripts/ci-smoke-test-installer.ps1"
