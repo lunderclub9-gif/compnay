@@ -1,0 +1,400 @@
+
+===== android/app/build/outputs/androidTest-results/connected/debug/TEST-emulator-5554 - 14-_app-.xml =====
+FAIL com.companyguard.app.data.local.DatabaseEncryptionTest.plainSqliteDatabaseIsConvertedWithoutLosingData :: 
+java.lang.IllegalStateException: Pre-packaged database has an invalid schema: outbox(com.companyguard.app.data.local.OutboxEntity).
+Expected:
+TableInfo{name='outbox', columns={payloadJson=Column{name='payloadJson', type='TEXT', affinity='2', notNull=false, primaryKeyPosition=0, defaultValue='undefined'}, lastError=Column{name='lastError', type='TEXT', affinity='2', notNull=false, primaryKeyPosition=0, defaultValue='undefined'}, entityType=Column{name='entityType', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, idempotencyKey=Column{name='idempotencyKey', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, createdAtUtc=Column{name='createdAtUtc', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, baseRevision=Column{name='baseRevision', type='INTEGER', affinity='3', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, entityId=Column{name='entityId', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, attemptCount=Column{name='attemptCount', type='INTEGER', affinity='3', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, id=Column{name='id', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=1, defaultValue='undefined'}, operation=Column{name='operation', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}}, foreignKeys=[], indices=[]}
+Found:
+TableInfo{name='outbox', columns={id=Column{name='id', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=1, defaultValue='undefined'}, entityType=Column{name='entityType', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, entityId=Column{name='entityId', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, operation=Column{name='operation', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, payloadJson=Column{name='payloadJson', type='TEXT', affinity='2', notNull=false, primaryKeyPosition=0, defaultValue='undefined'}, baseRevision=Column{name='baseRevision', type='INTEGER', affinity='3', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, idempotencyKey=Column{name='idempotencyKey', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, createdAtUtc=Column{name='createdAtUtc', type='TEXT', affinity='2', notNull=true, primaryKeyPosition=0, defaultValue='undefined'}, attemptCount=Column{name='attemptCount', type='INTEGER', affinity='3', notNull=true, primaryKeyPosition=0, defaultValue='0'}, lastError=Column{name='lastError', type='TEXT', affinity='2', notNull=false, primaryKeyPosition=0, defaultValue='undefined'}}, foreignKeys=[], indices=[Index{name='ix_outbox_idempotency', unique=true, columns=[idempotencyKey], orders=[ASC]'}]}
+at androidx.room.RoomOpenHelper.onCreate(RoomOpenHelper.kt:73)
+at net.zetetic.database.sqlci
+
+===== android/app/build/intermediates/packaged_res/debug/packageDebugResources/mipmap-anydpi-v26/ic_launcher_round.xml =====
+
+===== android/app/build/intermediates/packaged_res/debug/packageDebugResources/mipmap-anydpi-v26/ic_launcher.xml =====
+
+===== android/app/build/intermediates/packaged_res/debug/packageDebugResources/drawable/ic_company_guard_foreground.xml =====
+
+===== android/app/build/intermediates/packaged_res/debug/packageDebugResources/values/values.xml =====
+
+===== android/app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml =====
+
+===== android/app/build/intermediates/merged_manifest/debug/processDebugMainManifest/AndroidManifest.xml =====
+
+===== android/app/build/intermediates/packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml =====
+
+===== android/app/build/intermediates/packaged_manifests/debugAndroidTest/processDebugAndroidTestManifest/AndroidManifest.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merger.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-eu/values-eu.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-hi/values-hi.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-pa/values-pa.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-lv/values-lv.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-it/values-it.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sr/values-sr.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-mr/values-mr.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-tl/values-tl.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-zh-rHK/values-zh-rHK.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-is/values-is.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-th/values-th.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ro/values-ro.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-zh-rTW/values-zh-rTW.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ne/values-ne.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-be/values-be.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-am/values-am.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-tr/values-tr.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-te/values-te.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-pt-rPT/values-pt-rPT.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-kn/values-kn.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-gu/values-gu.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ar/values-ar.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-gl/values-gl.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-zh-rCN/values-zh-rCN.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-es-rUS/values-es-rUS.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-kk/values-kk.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-bn/values-bn.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sk/values-sk.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ja/values-ja.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-az/values-az.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-my/values-my.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-vi/values-vi.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-pl/values-pl.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-fi/values-fi.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-lt/values-lt.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-si/values-si.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-es/values-es.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-zu/values-zu.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-el/values-el.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-v21/values-v21.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-af/values-af.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-lo/values-lo.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-fr-rCA/values-fr-rCA.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-as/values-as.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-pt-rBR/values-pt-rBR.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-nb/values-nb.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-uk/values-uk.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-en-rXC/values-en-rXC.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sv/values-sv.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ky/values-ky.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-de/values-de.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ko/values-ko.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-b+sr+Latn/values-b+sr+Latn.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-in/values-in.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-v23/values-v23.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ta/values-ta.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-km/values-km.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-bs/values-bs.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-pt/values-pt.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-nl/values-nl.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sl/values-sl.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-da/values-da.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-et/values-et.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-en-rAU/values-en-rAU.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ms/values-ms.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sw/values-sw.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-en-rCA/values-en-rCA.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-sq/values-sq.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-cs/values-cs.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-or/values-or.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-mk/values-mk.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ru/values-ru.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-hy/values-hy.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ur/values-ur.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-en-rGB/values-en-rGB.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-en-rIN/values-en-rIN.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-bg/values-bg.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ka/values-ka.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-iw/values-iw.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ca/values-ca.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-hr/values-hr.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-mn/values-mn.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-uz/values-uz.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-ml/values-ml.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values/values.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-hu/values-hu.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-fr/values-fr.xml =====
+
+===== android/app/build/intermediates/incremental/debug/mergeDebugResources/merged.dir/values-fa/values-fa.xml =====
+
+===== android/app/build/intermediates/incremental/debug/packageDebugResources/merger.xml =====
+
+===== android/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir/values/values.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugAndroidTestJniLibFolders/merger.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugAssets/merger.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugAndroidTestAssets/merger.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merger.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-eu/values-eu.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-hi/values-hi.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-pa/values-pa.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-lv/values-lv.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-it/values-it.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sr/values-sr.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-mr/values-mr.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-tl/values-tl.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-zh-rHK/values-zh-rHK.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-is/values-is.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-th/values-th.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ro/values-ro.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-zh-rTW/values-zh-rTW.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ne/values-ne.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-be/values-be.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-am/values-am.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-tr/values-tr.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-te/values-te.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-pt-rPT/values-pt-rPT.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-kn/values-kn.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-gu/values-gu.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ar/values-ar.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-gl/values-gl.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-zh-rCN/values-zh-rCN.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-es-rUS/values-es-rUS.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-kk/values-kk.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-bn/values-bn.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sk/values-sk.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ja/values-ja.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-az/values-az.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-my/values-my.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-vi/values-vi.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-pl/values-pl.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-v18/values-v18.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-fi/values-fi.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-lt/values-lt.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-si/values-si.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-es/values-es.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-zu/values-zu.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-el/values-el.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-v21/values-v21.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-af/values-af.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-lo/values-lo.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-fr-rCA/values-fr-rCA.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-as/values-as.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-pt-rBR/values-pt-rBR.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-nb/values-nb.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-uk/values-uk.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-en-rXC/values-en-rXC.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sv/values-sv.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ky/values-ky.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-de/values-de.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ko/values-ko.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-b+sr+Latn/values-b+sr+Latn.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-in/values-in.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ta/values-ta.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-km/values-km.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-bs/values-bs.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-pt/values-pt.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-nl/values-nl.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sl/values-sl.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-da/values-da.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-et/values-et.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-en-rAU/values-en-rAU.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ms/values-ms.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sw/values-sw.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-en-rCA/values-en-rCA.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-sq/values-sq.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-cs/values-cs.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-or/values-or.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-mk/values-mk.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ru/values-ru.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-hy/values-hy.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ur/values-ur.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-en-rGB/values-en-rGB.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-en-rIN/values-en-rIN.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-bg/values-bg.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ka/values-ka.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-iw/values-iw.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ca/values-ca.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-hr/values-hr.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-mn/values-mn.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-uz/values-uz.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-v28/values-v28.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-ml/values-ml.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values/values.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-hu/values-hu.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-fr/values-fr.xml =====
+
+===== android/app/build/intermediates/incremental/debugAndroidTest/mergeDebugAndroidTestResources/merged.dir/values-fa/values-fa.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugAndroidTestShaders/merger.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugShaders/merger.xml =====
+
+===== android/app/build/intermediates/incremental/mergeDebugJniLibFolders/merger.xml =====
