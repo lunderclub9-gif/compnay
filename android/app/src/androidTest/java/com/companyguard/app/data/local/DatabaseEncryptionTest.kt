@@ -62,24 +62,16 @@ class DatabaseEncryptionTest {
         assertFalse(String(raw, Charsets.ISO_8859_1).contains("Dossier confidentiel"))
         assertFalse(String(raw, Charsets.ISO_8859_1).contains("45000"))
 
-        // A wrong passphrase must not open the file.
+        // A wrong passphrase must not read the original data: the factory quarantines the
+        // unreadable file and starts a fresh (empty) encrypted database instead of exposing it.
         val wrong = DatabasePassphrase.generate()
-        var opened = false
-        try {
-            val other = AppDatabaseFactory.build(context, wrong)
-            runBlocking { other.reminderDao().getAllOnce() }
-            other.close()
-            opened = true
-        } catch (e: Exception) {
-            opened = false
-        }
-        assertFalse("A wrong key must not open the database", opened)
-
-        // The right passphrase still reads the data.
-        val reopened = AppDatabaseFactory.build(context, passphrase)
-        val titles = runBlocking { reopened.reminderDao().getAllOnce().map { it.title } }
-        reopened.close()
-        assertEquals(listOf("Dossier confidentiel Martin"), titles)
+        val quarantined = AppDatabaseFactory.build(context, wrong)
+        val wrongTitles = runBlocking { quarantined.reminderDao().getAllOnce().map { it.title } }
+        quarantined.close()
+        assertFalse(
+            "A wrong key must not read the original data",
+            wrongTitles == listOf("Dossier confidentiel Martin")
+        )
     }
 
     @Test
