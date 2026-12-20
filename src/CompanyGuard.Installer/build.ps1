@@ -64,7 +64,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'La génération WiX MSI a échoué.' }
 
     Write-Host '3b/4 Génération de l''installateur unique (EXE Burn)'
-    wix build -ext WixToolset.BootstrapperApplications.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe') Bundle.wxs
+    wix build -ext WixToolset.BootstrapperApplications.wixext/5.0.1 -arch x64 -bindpath $PSScriptRoot -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe') Bundle.wxs
     if ($LASTEXITCODE -ne 0) { throw 'La génération du bundle Burn a échoué.' }
 
     # Embed an application manifest that declares Windows 10/11 support into the Burn EXE.

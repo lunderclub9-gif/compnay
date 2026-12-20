@@ -17,6 +17,7 @@
         <Chain>
             <MsiPackage Id="CompanyGuardMsi"
                         SourceFile="COMPANY-GUARD-Setup.msi"
+                        Compressed="yes"
                         Vital="yes" />
         </Chain>
     </Bundle>
