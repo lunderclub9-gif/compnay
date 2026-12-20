@@ -164,7 +164,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: echo "emulator booted ok" && adb devices
+          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
