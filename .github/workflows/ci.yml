@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -168,68 +168,6 @@ jobs:
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
-      - name: Diagnose instrumented test
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          DIAG=""
-          XMLS=$(find android/app/build -name '*.xml' 2>/dev/null)
-          if [ -z "$XMLS" ]; then
-            DIAG="No XML files found.\nDirs:\n$(find android/app/build -maxdepth 3 -type d 2>/dev/null | head -40)"
-          else
-            for f in $XMLS; do
-              DIAG="$DIAG\n=== $f ===\n"
-              DIAG="$DIAG$(python3 - "$f" <<'PY'
-import sys, xml.etree.ElementTree as ET
-f=sys.argv[1]
-try:
-    tree=ET.parse(f)
-except Exception as e:
-    print(f"cannot parse {f}: {e}"); sys.exit(0)
-for tc in tree.iter("testcase"):
-    for fl in tc.findall("failure")+tc.findall("error"):
-        msg=(fl.get("message","") or "").replace("\n"," ")[:600]
-        print(f"FAIL {tc.get('name')}: {msg}")
-        # also print stack tail
-        stack=(fl.text or "").strip().splitlines()
-        for line in stack[-8:]:
-            print("  "+line)
-PY
-)"
-            done
-          fi
-          echo "$DIAG"
-          echo "$DIAG" > ci-diagnostic.txt
-          python3 - "$DIAG" <<'PY'
-import sys, json, os, base64, urllib.request
-body=sys.argv[1]
-token=os.environ.get("GITHUB_TOKEN","")
-content=base64.b64encode(body.encode()).decode()
-# get existing sha if file exists
-sha=None
-try:
-    g=urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt?ref=feature/company-guard-v1-complete")
-    g.add_header("Authorization", f"token {token}")
-    with urllib.request.urlopen(g) as r:
-        sha=json.loads(r.read()).get("sha")
-except Exception:
-    pass
-payload={"message":"ci: diagnostic [skip ci]","content":content,"branch":"feature/company-guard-v1-complete"}
-if sha: payload["sha"]=sha
-data=json.dumps(payload).encode()
-req=urllib.request.Request(
-    "https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt",
-    data=data, method="PUT")
-req.add_header("Authorization", f"token {token}")
-req.add_header("Accept", "application/vnd.github+json")
-req.add_header("Content-Type", "application/json")
-try:
-    with urllib.request.urlopen(req) as r:
-        print("file written", r.status)
-except Exception as e:
-    print("put failed", e)
-PY
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
