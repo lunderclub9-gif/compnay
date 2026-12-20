@@ -149,7 +149,7 @@ jobs:
         with:
           packages: 'platform-tools'
       - name: Install Android SDK platform and system image
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;default;x86_64"
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
       - name: Enable KVM
         run: |
           ls -l /dev/kvm
@@ -162,7 +162,7 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: default
+          target: google_apis
           profile: pixel_6
           script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
           headless: true
