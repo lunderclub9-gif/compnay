@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows:
@@ -164,48 +164,10 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=com.companyguard.app.data.local.DatabaseEncryptionTest#plainSqliteDatabaseIsConvertedWithoutLosingData
+          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
-      - name: Diagnose instrumented test
-        if: always()
-        run: |
-          DIAG=""
-          XMLS=$(find android/app/build -name '*.xml' 2>/dev/null)
-          if [ -z "$XMLS" ]; then
-            DIAG="No XML files found."
-          else
-            for f in $XMLS; do
-              DIAG="$DIAG
-=== $f ===
-"
-              DIAG="$DIAG$(python3 - "$f" <<'PY'
-import sys, xml.etree.ElementTree as ET
-f=sys.argv[1]
-try:
-    tree=ET.parse(f)
-except Exception as e:
-    print(f"cannot parse {f}: {e}"); sys.exit(0)
-for tc in tree.iter("testcase"):
-    for fl in tc.findall("failure")+tc.findall("error"):
-        msg=(fl.get("message","") or "").replace("\n"," ")[:800]
-        print(f"FAIL {tc.get('classname')}.{tc.get('name')}: {msg}")
-        stack=(fl.text or "").strip().splitlines()
-        for line in stack[-15:]:
-            print("  "+line)
-PY
-)"
-            done
-          fi
-          echo "$DIAG"
-          printf '%s\n' "$DIAG" > ci-diagnostic.txt
-          git config user.email "ci@example.com"
-          git config user.name "ci"
-          git add ci-diagnostic.txt
-          git commit -m "ci diagnostic" || true
-          git push origin HEAD:feature/company-guard-v1-complete || true
-
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4

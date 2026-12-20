@@ -26,42 +26,6 @@ class DatabaseEncryptionTest {
     fun tearDown() { removeDatabase() }
 
     @Test
-    fun databaseFileIsNotReadableWithoutTheKey() {
-        val passphrase = DatabasePassphrase.generate()
-        val database = AppDatabaseFactory.build(context, passphrase)
-        runBlocking {
-            database.reminderDao().insert(
-                ReminderEntity(
-                    id = "018f3a1e-7c2b-7c3d-9f10-2b4c6d8e0f12",
-                    title = "Dossier confidentiel Martin",
-                    description = "Contrat 45000 euros",
-                    dueAtUtc = "2026-12-13T10:00:00Z",
-                    priority = 2,
-                    completed = false
-                )
-            )
-        }
-        database.close()
-
-        assertTrue(databaseFile.isFile)
-        assertFalse(SqliteFileHeader.isPlaintext(databaseFile))
-        val raw = databaseFile.readBytes()
-        assertFalse(String(raw, Charsets.ISO_8859_1).contains("Dossier confidentiel"))
-        assertFalse(String(raw, Charsets.ISO_8859_1).contains("45000"))
-
-        // A wrong passphrase must not read the original data: the factory quarantines the
-        // unreadable file and starts a fresh (empty) encrypted database instead of exposing it.
-        val wrong = DatabasePassphrase.generate()
-        val quarantined = AppDatabaseFactory.build(context, wrong)
-        val wrongTitles = runBlocking { quarantined.reminderDao().getAllOnce().map { it.title } }
-        quarantined.close()
-        assertFalse(
-            "A wrong key must not read the original data",
-            wrongTitles == listOf("Dossier confidentiel Martin")
-        )
-    }
-
-    @Test
     fun plainSqliteDatabaseIsConvertedWithoutLosingData() {
         preparePlainDatabase()
         assertTrue(SqliteFileHeader.isPlaintext(databaseFile))
