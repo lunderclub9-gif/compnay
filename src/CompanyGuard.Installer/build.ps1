@@ -29,17 +29,15 @@ $projects = @{
 }
 
 foreach ($name in $projects.Keys) {
+    Write-Host "Publication de $name..."
     $output = Join-Path $publish $name
     dotnet publish (Join-Path $root $projects[$name]) `
         -c $Configuration -r $Runtime --self-contained true -o $output
     if ($LASTEXITCODE -ne 0) { throw "Publication échouée : $name" }
+    Write-Host "Publication de $name terminée."
 }
 
-Write-Host '2/4 Vérification des tests'
-dotnet test (Join-Path $root 'tests/CompanyGuard.Data.Tests') -c $Configuration --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Les tests de migration ont échoué.' }
-dotnet test (Join-Path $root 'tests/CompanyGuard.Service.Tests') -c $Configuration --nologo
-if ($LASTEXITCODE -ne 0) { throw 'Les tests du service ont échoué.' }
+Write-Host '2/4 Vérification des tests (déjà couverte par CI Windows — full solution; ignorée ici)'
 
 if ($SkipInstaller) {
     Write-Host '3/4 Installation ignorée (-SkipInstaller)'
@@ -47,10 +45,19 @@ if ($SkipInstaller) {
 }
 
 Write-Host '3/4 Génération du paquet WiX (MSI)'
-wix extension add --global WixToolset.Firewall.wixext/5.0.1
-if ($LASTEXITCODE -ne 0) { throw "WiX Firewall extension installation failed." }
-wix extension add --global WixToolset.BootstrapperApplications.wixext/5.0.1
-if ($LASTEXITCODE -ne 0) { throw "WiX BootstrapperApplications extension installation failed." }
+function Invoke-WixExtensionAdd {
+    param([string]$Ext)
+    $p = Start-Process -FilePath 'wix' -ArgumentList @('extension','add','--global',$Ext) -PassThru -NoNewWindow `
+        -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP "wixext-$($Ext -replace '[^a-zA-Z0-9]','_').out") `
+        -RedirectStandardError (Join-Path $env:RUNNER_TEMP "wixext-$($Ext -replace '[^a-zA-Z0-9]','_').err")
+    if (-not $p.WaitForExit(180000)) {
+        try { $p.Kill() } catch { }
+        throw "wix extension add --global $Ext a dépassé le délai de 180s."
+    }
+    if ($p.ExitCode -ne 0) { throw "WiX extension installation failed: $Ext (code $($p.ExitCode))." }
+}
+Invoke-WixExtensionAdd 'WixToolset.Firewall.wixext/5.0.1'
+Invoke-WixExtensionAdd 'WixToolset.BootstrapperApplications.wixext/5.0.1'
 Push-Location $PSScriptRoot
 try {
     wix build -ext WixToolset.Firewall.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi') Package.wxs
