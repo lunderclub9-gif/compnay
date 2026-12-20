@@ -27,8 +27,9 @@ SetupLogging=yes
 Name: "{commonappdata}\CompanyGuard"; Permissions: users-modify
 
 [Files]
-Source: "publish\desktop\*"; DestDir: "{app}\Desktop"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "publish\server\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The script is in installer/, while publish/ is at the repository root.
+Source: "..\publish\desktop\*"; DestDir: "{app}\Desktop"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\server\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\COMPANY GUARD"; Filename: "{app}\Desktop\{#DesktopExe}"
