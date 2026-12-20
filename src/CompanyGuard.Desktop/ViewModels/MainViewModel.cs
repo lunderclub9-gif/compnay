@@ -31,6 +31,8 @@ public sealed partial class MainViewModel : ObservableObject
         NavigateContractsCommand = new RelayCommand(() => CurrentView = new Views.ContractsView { DataContext = new ContractsViewModel(api, sync) });
         NavigateDocumentsCommand = new RelayCommand(() => CurrentView = new Views.DocumentsView { DataContext = new DocumentsViewModel(api, sync) });
         NavigateAssetsCommand = new RelayCommand(() => CurrentView = new Views.AssetsView { DataContext = new AssetsViewModel(api, sync) });
+        NavigateEmployeesCommand = new RelayCommand(() => CurrentView = new Views.EmployeesView { DataContext = new EmployeesViewModel(api) });
+        NavigateVehiclesCommand = new RelayCommand(() => CurrentView = new Views.VehiclesView { DataContext = new VehiclesViewModel(api, sync) });
         NavigateSearchCommand = new RelayCommand(() => CurrentView = new Views.SearchView { DataContext = new SearchViewModel(api) });
         NavigateTrashCommand = new RelayCommand(() => CurrentView = new Views.TrashView { DataContext = new TrashViewModel(api, sync) });
         NavigateBackupCommand = new RelayCommand(() => CurrentView = new Views.BackupView { DataContext = new BackupViewModel(api) });
@@ -93,6 +95,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ICommand NavigateContractsCommand { get; }
     public ICommand NavigateDocumentsCommand { get; }
     public ICommand NavigateAssetsCommand { get; }
+    public ICommand NavigateEmployeesCommand { get; }
+    public ICommand NavigateVehiclesCommand { get; }
     public ICommand NavigateSearchCommand { get; }
     public ICommand NavigateTrashCommand { get; }
     public ICommand NavigateBackupCommand { get; }

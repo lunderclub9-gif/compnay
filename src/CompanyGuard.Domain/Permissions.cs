@@ -25,6 +25,10 @@ public static class Permissions
     public const string AssetRead = "asset.read";
     public const string AssetManage = "asset.manage";
 
+    // Vehicle and equipment
+    public const string VehicleRead = "vehicle.read";
+    public const string VehicleManage = "vehicle.manage";
+
     // Administration
     public const string UserRead = "user.read";
     public const string UserManage = "user.manage";
@@ -40,6 +44,14 @@ public static class Permissions
     public const string SettingsWrite = "settings.write";
     public const string SecurityManage = "security.manage";
 
+    // Employee management
+    public const string EmployeeRead = "employee.read";
+    public const string EmployeeManage = "employee.manage";
+    public const string EmployeeList = "employee.list";
+    public const string EmployeeSearch = "employee.search";
+    public const string EmployeeDeactivate = "employee.deactivate";
+    public const string EmployeeReactivate = "employee.reactivate";
+
     /// <summary>Every permission code known to this build.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -48,8 +60,22 @@ public static class Permissions
         ContractRead, ContractCreate, ContractUpdate, ContractDelete,
         DocumentRead, DocumentUpload, DocumentDelete,
         AssetRead, AssetManage,
+        VehicleRead, VehicleManage,
         UserRead, UserManage, RoleManage,
         DeviceRead, DevicePairOwn, DevicePairOther, DeviceRevoke,
         BackupRun, BackupRead, BackupRestore, AuditRead, SettingsWrite, SecurityManage,
+        EmployeeRead, EmployeeManage, EmployeeList, EmployeeSearch, EmployeeDeactivate, EmployeeReactivate,
     ];
+
+    /// <summary>Employee permissions, for use by role catalogs and administration helpers.</summary>
+    public static IReadOnlyList<string> EmployeeAll { get; } =
+    [
+        EmployeeRead, EmployeeManage, EmployeeList, EmployeeSearch, EmployeeDeactivate, EmployeeReactivate,
+    ];
+
+    public static bool IsEmployeeManagement(string permission) =>
+        permission is EmployeeRead or EmployeeManage or EmployeeList or EmployeeSearch or EmployeeDeactivate or EmployeeReactivate;
+
+    public static bool IsVehicleManagement(string permission) =>
+        permission is VehicleRead or VehicleManage;
 }

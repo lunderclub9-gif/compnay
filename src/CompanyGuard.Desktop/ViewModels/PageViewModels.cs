@@ -57,7 +57,7 @@ public partial class DashboardViewModel : ObservableObject
             TasksCount = (await _api.ListTasksAsync()).Count;
             ContractsCount = (await _api.ListContractsAsync()).Count;
             DocumentsCount = (await _api.ListDocumentsAsync()).Count;
-            AssetsCount = (await _api.ListAssetsAsync()).Count;
+            AssetsCount = (await _api.ListVehiclesAsync()).Count;
             RemindersCount = (await _api.ListRemindersAsync()).Count;
             BackupsCount = (await _api.ListBackupsAsync()).Count;
             Status = "Tableau de bord";
@@ -923,6 +923,340 @@ public partial class DocumentsViewModel : ObservableObject
     }
 }
 
+public partial class EmployeesViewModel : ObservableObject
+{
+    private readonly CompanyGuardApiClient _api;
+    public ObservableCollection<EmployeeDto> Employees { get; } = new();
+    [ObservableProperty] private EmployeeDto? _selectedEmployee;
+    [ObservableProperty] private string _firstName = string.Empty;
+    [ObservableProperty] private string _lastName = string.Empty;
+    [ObservableProperty] private string _email = string.Empty;
+    [ObservableProperty] private string _jobTitle = string.Empty;
+    [ObservableProperty] private string _department = string.Empty;
+    [ObservableProperty] private bool _isActive = true;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedEmployeeChanged(EmployeeDto? value)
+    {
+        if (value is null) return;
+        FirstName = value.FirstName;
+        LastName = value.LastName;
+        Email = value.Email;
+        JobTitle = value.JobTitle ?? string.Empty;
+        Department = value.Department ?? string.Empty;
+        IsActive = value.IsActive;
+    }
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            Employees.Clear();
+            foreach (var employee in await _api.ListEmployeesAsync()) Employees.Add(employee);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Chargement impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName) || string.IsNullOrWhiteSpace(Email))
+        {
+            StatusMessage = "Prénom, nom et e-mail sont obligatoires.";
+            return;
+        }
+
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var created = await _api.CreateEmployeeAsync(new EmployeeCreateRequest(
+                FirstName.Trim(), LastName.Trim(), Email.Trim(),
+                string.IsNullOrWhiteSpace(JobTitle) ? null : JobTitle.Trim(),
+                string.IsNullOrWhiteSpace(Department) ? null : Department.Trim()));
+            if (created is null)
+            {
+                StatusMessage = "Création refusée par le service.";
+                return;
+            }
+            await LoadAsync();
+            SelectedEmployee = Employees.FirstOrDefault(employee => employee.Id == created.Id);
+            StatusMessage = "Employé créé.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Création impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        var selected = SelectedEmployee;
+        if (selected is null) { StatusMessage = "Sélectionnez un employé."; return; }
+        if (string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName) || string.IsNullOrWhiteSpace(Email))
+        {
+            StatusMessage = "Prénom, nom et e-mail sont obligatoires.";
+            return;
+        }
+
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var updated = await _api.UpdateEmployeeAsync(selected.Id, new EmployeeUpdateRequest(
+                FirstName.Trim(), LastName.Trim(), Email.Trim(),
+                string.IsNullOrWhiteSpace(JobTitle) ? null : JobTitle.Trim(),
+                string.IsNullOrWhiteSpace(Department) ? null : Department.Trim(),
+                IsActive));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync();
+            SelectedEmployee = Employees.FirstOrDefault(employee => employee.Id == updated.Id);
+            StatusMessage = "Employé mis à jour.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Mise à jour impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeactivateAsync()
+    {
+        if (SelectedEmployee is null) { StatusMessage = "Sélectionnez un employé."; return; }
+        IsBusy = true;
+        try
+        {
+            if (!await _api.DeactivateEmployeeAsync(SelectedEmployee.Id)) { StatusMessage = "Désactivation refusée."; return; }
+            IsActive = false;
+            await LoadAsync();
+            StatusMessage = "Employé désactivé.";
+        }
+        catch (Exception exception) { StatusMessage = $"Désactivation impossible : {exception.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        if (SelectedEmployee is null) { StatusMessage = "Sélectionnez un employé."; return; }
+        IsBusy = true;
+        try
+        {
+            if (!await _api.DeleteEmployeeAsync(SelectedEmployee.Id)) { StatusMessage = "Suppression refusée."; return; }
+            SelectedEmployee = null;
+            await LoadAsync();
+            StatusMessage = "Employé supprimé.";
+        }
+        catch (Exception exception) { StatusMessage = $"Suppression impossible : {exception.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    public EmployeesViewModel(CompanyGuardApiClient api) => _api = api;
+}
+
+public partial class VehiclesViewModel : ObservableObject
+{
+    private readonly CompanyGuardApiClient _api;
+    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
+    public ObservableCollection<VehicleDto> Vehicles { get; } = new();
+    [ObservableProperty] private VehicleDto? _selectedVehicle;
+    [ObservableProperty] private string _name = string.Empty;
+    [ObservableProperty] private string _description = string.Empty;
+    [ObservableProperty] private string _vehicleType = string.Empty;
+    [ObservableProperty] private string _registration = string.Empty;
+    [ObservableProperty] private string _insurancePolicy = string.Empty;
+    [ObservableProperty] private string _insuranceExpiry = string.Empty;
+    [ObservableProperty] private string _technicalInspectionExpiry = string.Empty;
+    [ObservableProperty] private string _mileage = "0";
+    [ObservableProperty] private string _identifier = string.Empty;
+    [ObservableProperty] private string _responsibleUserId = string.Empty;
+    [ObservableProperty] private string _status = "active";
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _isBusy;
+
+    partial void OnSelectedVehicleChanged(VehicleDto? value)
+    {
+        if (value is null) return;
+        Name = value.Name;
+        Description = value.Description ?? string.Empty;
+        VehicleType = value.VehicleType;
+        Registration = value.Registration ?? string.Empty;
+        InsurancePolicy = value.InsurancePolicy ?? string.Empty;
+        InsuranceExpiry = value.InsuranceExpiryUtc?.ToString("O") ?? string.Empty;
+        TechnicalInspectionExpiry = value.TechnicalInspectionExpiryUtc?.ToString("O") ?? string.Empty;
+        Mileage = value.Mileage.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Identifier = value.Identifier ?? string.Empty;
+        ResponsibleUserId = value.ResponsibleUserId ?? string.Empty;
+        Status = value.Status;
+    }
+
+    [RelayCommand]
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            Vehicles.Clear();
+            foreach (var vehicle in await _api.ListVehiclesAsync()) Vehicles.Add(vehicle);
+        }
+        catch (Exception exception) { StatusMessage = $"Chargement impossible : {exception.Message}"; }
+        finally { IsBusy = false; }
+    }
+
+    private bool TryParse(out long mileage, out DateTimeOffset? insuranceExpiry, out DateTimeOffset? inspectionExpiry)
+    {
+        mileage = 0;
+        insuranceExpiry = null;
+        inspectionExpiry = null;
+        if (!long.TryParse(Mileage, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out mileage) || mileage < 0)
+        {
+            StatusMessage = "Le kilométrage doit être un entier positif.";
+            return false;
+        }
+        if (!string.IsNullOrWhiteSpace(InsuranceExpiry) && !DateTimeOffset.TryParse(InsuranceExpiry, out var insurance))
+        {
+            StatusMessage = "Date d'assurance invalide.";
+            return false;
+        }
+        else if (!string.IsNullOrWhiteSpace(InsuranceExpiry)) insuranceExpiry = DateTimeOffset.Parse(InsuranceExpiry);
+        if (!string.IsNullOrWhiteSpace(TechnicalInspectionExpiry) && !DateTimeOffset.TryParse(TechnicalInspectionExpiry, out var inspection))
+        {
+            StatusMessage = "Date de contrôle technique invalide.";
+            return false;
+        }
+        else if (!string.IsNullOrWhiteSpace(TechnicalInspectionExpiry)) inspectionExpiry = DateTimeOffset.Parse(TechnicalInspectionExpiry);
+        return true;
+    }
+
+    [RelayCommand]
+    private async Task CreateAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(VehicleType))
+        {
+            StatusMessage = "Nom et type sont obligatoires.";
+            return;
+        }
+        if (!TryParse(out var mileage, out var insuranceExpiry, out var inspectionExpiry)) return;
+        IsBusy = true;
+        try
+        {
+            var created = await _api.CreateVehicleAsync(new VehicleCreateRequest(
+                Name.Trim(), string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+                VehicleType.Trim(), string.IsNullOrWhiteSpace(Registration) ? null : Registration.Trim(),
+                string.IsNullOrWhiteSpace(InsurancePolicy) ? null : InsurancePolicy.Trim(),
+                insuranceExpiry, inspectionExpiry, mileage,
+                string.IsNullOrWhiteSpace(Identifier) ? null : Identifier.Trim(),
+                string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId.Trim()));
+            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
+            await LoadAsync();
+            SelectedVehicle = Vehicles.FirstOrDefault(vehicle => vehicle.Id == created.Id);
+            StatusMessage = "Véhicule créé.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "vehicle", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), OfflineQueueHelper.Serialize(new
+            {
+                name = Name,
+                description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+                vehicleType = VehicleType,
+                registration = string.IsNullOrWhiteSpace(Registration) ? null : Registration,
+                insurancePolicy = string.IsNullOrWhiteSpace(InsurancePolicy) ? null : InsurancePolicy,
+                insuranceExpiryUtc = insuranceExpiry?.ToString("O"),
+                technicalInspectionExpiryUtc = inspectionExpiry?.ToString("O"),
+                mileage,
+                identifier = string.IsNullOrWhiteSpace(Identifier) ? null : Identifier,
+                responsibleUserId = string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId,
+            }), 0)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Création impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task UpdateAsync()
+    {
+        var selected = SelectedVehicle;
+        if (selected is null) { StatusMessage = "Sélectionnez un véhicule."; return; }
+        if (!TryParse(out var mileage, out var insuranceExpiry, out var inspectionExpiry)) return;
+        IsBusy = true;
+        try
+        {
+            var updated = await _api.UpdateVehicleAsync(selected.Id, new VehicleUpdateRequest(
+                Name.Trim(), string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+                VehicleType.Trim(), string.IsNullOrWhiteSpace(Registration) ? null : Registration.Trim(),
+                string.IsNullOrWhiteSpace(InsurancePolicy) ? null : InsurancePolicy.Trim(),
+                insuranceExpiry, inspectionExpiry, mileage,
+                string.IsNullOrWhiteSpace(Identifier) ? null : Identifier.Trim(),
+                string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId.Trim(),
+                string.IsNullOrWhiteSpace(Status) ? "active" : Status));
+            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
+            await LoadAsync();
+            SelectedVehicle = Vehicles.FirstOrDefault(vehicle => vehicle.Id == updated.Id);
+            StatusMessage = "Véhicule mis à jour.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "vehicle", "update", selected.Id, OfflineQueueHelper.Serialize(new
+            {
+                name = Name,
+                description = string.IsNullOrWhiteSpace(Description) ? null : Description,
+                vehicleType = VehicleType,
+                registration = string.IsNullOrWhiteSpace(Registration) ? null : Registration,
+                insurancePolicy = string.IsNullOrWhiteSpace(InsurancePolicy) ? null : InsurancePolicy,
+                insuranceExpiryUtc = insuranceExpiry?.ToString("O"),
+                technicalInspectionExpiryUtc = inspectionExpiry?.ToString("O"),
+                mileage,
+                identifier = string.IsNullOrWhiteSpace(Identifier) ? null : Identifier,
+                responsibleUserId = string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId,
+                status = Status,
+            }), selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Mise à jour impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync()
+    {
+        var selected = SelectedVehicle;
+        if (selected is null) { StatusMessage = "Sélectionnez un véhicule."; return; }
+        IsBusy = true;
+        try
+        {
+            if (!await _api.DeleteVehicleAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
+            await LoadAsync();
+            StatusMessage = "Véhicule supprimé.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "vehicle", "delete", selected.Id, null, selected.Revision)
+                ? OfflineQueueHelper.QueuedMessage
+                : $"Suppression impossible : {exception.Message}";
+        }
+        finally { IsBusy = false; }
+    }
+
+    public VehiclesViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
+    {
+        _api = api;
+        _sync = sync;
+    }
+}
+
 public partial class AssetsViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;
@@ -1054,7 +1388,6 @@ public partial class AssetsViewModel : ObservableObject
         _sync = sync;
     }
 }
-
 public partial class SearchViewModel : ObservableObject
 {
     private readonly CompanyGuardApiClient _api;

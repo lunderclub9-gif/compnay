@@ -113,4 +113,26 @@ public static class ApiRoutes
         public const string Pull = Prefix + "/sync/pull";
         public const string Push = Prefix + "/sync/push";
     }
+
+    public static class Employees
+    {
+        public const string List = Prefix + "/employees";
+        public const string Create = Prefix + "/employees";
+        public static string Get(string id) => Prefix + "/employees/" + id;
+        public static string Update(string id) => Prefix + "/employees/" + id;
+        public static string Deactivate(string id) => Prefix + "/employees/" + id + "/deactivate";
+        public static string Reactivate(string id) => Prefix + "/employees/" + id + "/reactivate";
+        public static string Delete(string id) => Prefix + "/employees/" + id;
+        public static string Search() => Prefix + "/employees/search";
+    }
+
+    public static class Vehicles
+    {
+        public const string List = Prefix + "/vehicles";
+        public const string Create = Prefix + "/vehicles";
+        public static string Get(string id) => Prefix + "/vehicles/" + id;
+        public static string Update(string id) => Prefix + "/vehicles/" + id;
+        public static string Delete(string id) => Prefix + "/vehicles/" + id;
+        public static string Maintenance(string id) => Prefix + "/vehicles/" + id + "/maintenance";
+    }
 }

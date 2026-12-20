@@ -27,9 +27,9 @@ abstract class AppDatabase : RoomDatabase() {
                         "id TEXT NOT NULL PRIMARY KEY, entityType TEXT NOT NULL, entityId TEXT NOT NULL, " +
                         "operation TEXT NOT NULL, payloadJson TEXT, baseRevision INTEGER NOT NULL, " +
                         "idempotencyKey TEXT NOT NULL, createdAtUtc TEXT NOT NULL, " +
-                        "attemptCount INTEGER NOT NULL DEFAULT 0, lastError TEXT)"
+                        "attemptCount INTEGER NOT NULL, lastError TEXT)"
                 )
-                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS ix_outbox_idempotency ON outbox(idempotencyKey)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_outbox_idempotencyKey ON outbox(idempotencyKey)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS sync_conflict (" +
@@ -48,6 +48,8 @@ abstract class AppDatabase : RoomDatabase() {
 
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS ix_outbox_idempotency")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_outbox_idempotencyKey ON outbox(idempotencyKey)")
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS v1_record (" +
                         "entityType TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, " +

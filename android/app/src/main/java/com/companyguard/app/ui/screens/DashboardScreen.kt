@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.dp
 fun DashboardScreen(
     onReminders: () -> Unit,
     onV1Records: () -> Unit,
+    onVehicles: () -> Unit,
+    onEmployees: () -> Unit,
     onLogout: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
@@ -18,6 +20,10 @@ fun DashboardScreen(
         Button(onClick = onReminders) { Text("Rappels") }
         Spacer(Modifier.height(12.dp))
         Button(onClick = onV1Records) { Text("Tâches, calendrier, contrats, documents, actifs") }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onVehicles) { Text("Véhicules / équipements") }
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onEmployees) { Text("Employés") }
         Spacer(Modifier.height(12.dp))
         TextButton(onClick = onLogout) { Text("Déconnexion") }
     }

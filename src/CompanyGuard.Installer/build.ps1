@@ -31,7 +31,7 @@ $projects = @{
 foreach ($name in $projects.Keys) {
     $output = Join-Path $publish $name
     dotnet publish (Join-Path $root $projects[$name]) `
-        -c $Configuration -r $Runtime --self-contained false -o $output
+        -c $Configuration -r $Runtime --self-contained true -o $output
     if ($LASTEXITCODE -ne 0) { throw "Publication échouée : $name" }
 }
 

@@ -4,10 +4,14 @@ import android.content.Context
 import com.companyguard.app.data.api.ApiService
 import com.companyguard.app.data.local.AppDatabase
 import com.companyguard.app.data.local.AppDatabaseFactory
+import com.companyguard.app.data.local.V1RecordDao
 import com.companyguard.app.data.repository.AuthRepository
 import com.companyguard.app.data.repository.ConnectionDiagnostics
 import com.companyguard.app.data.repository.ReminderRepository
+import com.companyguard.app.data.repository.EmployeeRepository
+import com.companyguard.app.data.repository.PairingOnboardingRepository
 import com.companyguard.app.data.repository.SyncRepository
+import com.companyguard.app.data.repository.VehicleRepository
 import com.companyguard.app.data.security.DatabaseKeyStore
 import com.companyguard.app.data.security.EncryptedFileStore
 import com.companyguard.app.data.security.SecureSettingsStore
@@ -72,8 +76,21 @@ object ServiceLocator {
         SyncRepository(database, authRepository, ::apiService)
     }
 
+    val employeeRepository: EmployeeRepository by lazy {
+        EmployeeRepository(authRepository, ::apiService, database.outboxDao())
+    }
+
+    val vehicleRepository: VehicleRepository by lazy {
+        VehicleRepository(authRepository, ::apiService, database.v1RecordDao(), database.outboxDao())
+    }
+
     val connectionDiagnostics: ConnectionDiagnostics by lazy {
         ConnectionDiagnostics(settings, ::apiService)
+    }
+
+    /** Android first-run onboarding: the only user input is the pairing key. */
+        val pairingOnboardingRepository: PairingOnboardingRepository by lazy {
+        PairingOnboardingRepository(authRepository, ::apiService, appContext)
     }
 
     /** Persistent notification delivery markers prevent duplicate alerts after worker reruns. */

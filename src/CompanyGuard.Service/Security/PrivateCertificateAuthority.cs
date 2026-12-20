@@ -19,15 +19,15 @@ public sealed class PrivateCertificateAuthority : IDisposable
     private const int ReissueBeforeDays = 30;
 
     /// <summary>
-    /// Windows SChannel cannot use a TLS server certificate whose private key lives only in memory:
-    /// the handshake is aborted and the client sees an empty stream. On Windows the key is therefore
-    /// imported into the machine key store and kept there for the life of the process; the service
-    /// account that imports it is the account that can read it later. Other hosts keep an ephemeral
-    /// key, which leaves no key material on disk.
+    /// On Windows the private key is persisted in the service account's user key store. Using the
+    /// machine key store requires write access to the machine-wide cryptographic key directory;
+    /// the least-privilege virtual service account deliberately does not have that access. Keeping
+    /// the key in the service profile allows SChannel to use it without granting the service broad
+    /// machine-key permissions. Other hosts keep an ephemeral key and leave no key material on disk.
     /// </summary>
     private static X509KeyStorageFlags KeyStorageFlags =>
         OperatingSystem.IsWindows()
-            ? X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable
+            ? X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable
             : X509KeyStorageFlags.EphemeralKeySet;
 
     private readonly GuardPaths _paths;

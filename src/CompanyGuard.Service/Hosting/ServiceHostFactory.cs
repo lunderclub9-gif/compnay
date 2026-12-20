@@ -138,6 +138,7 @@ public static class ServiceHostFactory
             DatabaseReady = true,
             DataKeyReady = true,
             CertificateReady = true,
+            NotificationPipeRequired = options.EnableNotificationPipe,
         };
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -228,6 +229,7 @@ public static class ServiceHostFactory
         var nonceStore = new CompanyGuard.Service.Security.FileNonceLedgerStore(Path.Combine(options.Paths.Root, "nonce-ledger"));
         var blobStore = new CompanyGuard.Service.Blobs.BlobStore(options.Paths.BlobDirectory, dataKey, nonceStore);
         CompanyGuard.Service.Records.RecordEndpoints.Map(application, recordStore, blobStore, identityStore, accessTokenStore, keyStore);
+        CompanyGuard.Service.Records.EmployeeVehicleEndpoints.Map(application, recordStore, identityStore, accessTokenStore);
         CompanyGuard.Service.Sync.SyncEndpoints.Map(application, factory, identityStore, accessTokenStore, syncApplier);
         CompanyGuard.Service.Backup.BackupEndpoints.Map(application, factory, options.Paths, identityStore, accessTokenStore);
 

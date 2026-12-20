@@ -1,13 +1,14 @@
 package com.companyguard.app.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
  * Pending local change. An operation stays here until the server accepts it or a conflict is
  * recorded, so a phone without network keeps every change made offline.
  */
-@Entity(tableName = "outbox")
+@Entity(tableName = "outbox", indices = [Index(value = ["idempotencyKey"], unique = true)])
 data class OutboxEntity(
     @PrimaryKey val id: String,
     val entityType: String,
