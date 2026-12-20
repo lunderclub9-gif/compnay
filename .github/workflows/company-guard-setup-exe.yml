@@ -42,6 +42,10 @@ jobs:
           $err = Join-Path $env:RUNNER_TEMP 'build.err'
           $proc = Start-Process pwsh -ArgumentList '-NoProfile','-File', (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer/build.ps1') -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -WorkingDirectory $env:GITHUB_WORKSPACE
           $code = $proc.ExitCode
+          Write-Host '===== build.log (tail) ====='
+          Get-Content $log -Tail 30 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          Write-Host '===== produced files ====='
+          Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer') -Filter 'COMPANY-GUARD-Setup.*' | ForEach-Object { Write-Host "$($_.Name) = $($_.Length) bytes" }
           if ($code -ne 0) {
             $all = (Get-Content $log -ErrorAction SilentlyContinue) + (Get-Content $err -ErrorAction SilentlyContinue)
             $relevant = $all | Where-Object { $_ -match 'error|wix|bundle|WIX' } | Select-Object -Last 25
