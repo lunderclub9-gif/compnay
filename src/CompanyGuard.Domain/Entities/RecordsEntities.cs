@@ -161,3 +161,47 @@ public sealed class SyncLogEntry
     public int ItemCount { get; init; }
     public string? Detail { get; init; }
 }
+public sealed class Employee
+{
+    public required string Id { get; init; }
+    public required string UserId { get; init; }
+    public required string FirstName { get; init; }
+    public required string LastName { get; init; }
+    public required string Email { get; init; }
+    public string? JobTitle { get; init; }
+    public string? Department { get; init; }
+    public bool IsActive { get; init; } = true;
+    public required string CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAtUtc { get; init; }
+    public DateTimeOffset UpdatedAtUtc { get; init; }
+    public DateTimeOffset? DeletedAtUtc { get; init; }
+    public long Revision { get; init; } = 1;
+    public string? OriginDeviceId { get; init; }
+    public long ChangeSeq { get; init; }
+    public bool IsDeleted => DeletedAtUtc is not null;
+}
+
+public sealed class Vehicle
+{
+    public required string Id { get; init; }
+    public required string UserId { get; init; }
+    public required string Name { get; init; }
+    public string? Description { get; init; }
+    public required string VehicleType { get; init; }
+    public string? Registration { get; init; }
+    public string? InsurancePolicy { get; init; }
+    public DateTimeOffset? InsuranceExpiryUtc { get; init; }
+    public DateTimeOffset? TechnicalInspectionExpiryUtc { get; init; }
+    public long Mileage { get; init; }
+    public string? Identifier { get; init; }
+    public string? ResponsibleUserId { get; init; }
+    public string Status { get; init; } = "active";
+    public required string CreatedByUserId { get; init; }
+    public DateTimeOffset CreatedAtUtc { get; init; }
+    public DateTimeOffset UpdatedAtUtc { get; init; }
+    public DateTimeOffset? DeletedAtUtc { get; init; }
+    public long Revision { get; init; } = 1;
+    public string? OriginDeviceId { get; init; }
+    public long ChangeSeq { get; init; }
+    public bool IsDeleted => DeletedAtUtc is not null;
+}
