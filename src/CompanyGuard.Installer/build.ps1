@@ -63,26 +63,29 @@ try {
     # Embed an application manifest that declares Windows 10/11 support into the Burn EXE.
     # Without it Windows reports VersionNT 603 / build 9600 (Windows 8.1) to the installer,
     # which breaks OS detection for everything launched from the bundle.
-    $mt = Get-Command mt.exe -ErrorAction SilentlyContinue
-    if (-not $mt) {
-        $sdkRoots = @(
-            'C:\Program Files (x86)\Windows Kits\10\bin',
-            'C:\Program Files\Windows Kits\10\bin'
-        )
-        foreach ($sdkRoot in $sdkRoots) {
+    # The lookup is bounded (max depth 3) so it can never hang the build on a large SDK tree.
+    $mtPath = $null
+    $mtCmd = Get-Command mt.exe -ErrorAction SilentlyContinue
+    if ($mtCmd) { $mtPath = $mtCmd.Source }
+    if (-not $mtPath) {
+        foreach ($sdkRoot in @('C:\Program Files (x86)\Windows Kits\10\bin', 'C:\Program Files\Windows Kits\10\bin')) {
             if (Test-Path $sdkRoot) {
-                $candidate = Get-ChildItem -Path $sdkRoot -Recurse -Filter mt.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($candidate) { $mt = $candidate; break }
+                $candidate = Get-ChildItem -Path $sdkRoot -Filter mt.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($candidate) { $mtPath = $candidate.FullName; break }
             }
         }
     }
-    if ($mt) {
-        $mtPath = if ($mt -is [System.IO.FileInfo]) { $mt.FullName } else { $mt.Source }
+    if ($mtPath) {
         $manifestPath = Join-Path $PSScriptRoot 'CompanyGuard.Setup.manifest'
         $exePath = Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'
-        & $mtPath /manifest $manifestPath /outputresource:"$exePath;#1" 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Warning "mt.exe n'a pas pu intégrer le manifeste dans l'EXE (code $LASTEXITCODE). L'EXE reste sans manifeste Windows 10."
+        $mtProc = Start-Process -FilePath $mtPath `
+            -ArgumentList @('/manifest', $manifestPath, "/outputresource:$exePath;#1") `
+            -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'mt.out') `
+            -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'mt.err')
+        if ($mtProc.ExitCode -ne 0 -or -not $mtProc.HasExited) {
+            Write-Warning "mt.exe n'a pas pu intégrer le manifeste dans l'EXE (code $($mtProc.ExitCode)). L'EXE reste sans manifeste Windows 10."
+            Get-Content (Join-Path $env:RUNNER_TEMP 'mt.err') -ErrorAction SilentlyContinue | Write-Host
         } else {
             Write-Host 'Manifeste Windows 10/11 intégré dans COMPANY-GUARD-Setup.exe.'
         }

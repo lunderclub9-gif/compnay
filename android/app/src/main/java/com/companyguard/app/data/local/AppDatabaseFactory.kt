@@ -57,10 +57,26 @@ object AppDatabaseFactory {
 
         val parent = databaseFile.parentFile
             ?: throw IllegalStateException("Dossier de données local introuvable.")
+        parent.mkdirs()
+        parent.setWritable(true)
+        parent.setReadable(true, false)
+        // Make sure the source file is writable before we open it read-write.
+        databaseFile.setWritable(true)
+        databaseFile.setReadable(true)
         val encryptedFile = File(parent, "$DATABASE_NAME.enc")
+        // Remove any leftover encrypted file (and its sidecars) from a previous, possibly
+        // failed, run before attaching: a stale read-only file makes sqlcipher_export fail.
+        listOf("", "-wal", "-shm", "-journal").forEach { suffix ->
+            File(parent, "$DATABASE_NAME.enc$suffix").delete()
+        }
         encryptedFile.delete()
 
-        val plaintext = SQLiteDatabase.openOrCreateDatabase(databaseFile, "", null, null)
+        val plaintext = SQLiteDatabase.openDatabase(
+            databaseFile.absolutePath,
+            "",
+            null,
+            SQLiteDatabase.OPEN_READWRITE
+        )
         try {
             val path = encryptedFile.absolutePath.replace("'", "''")
             plaintext.rawExecSQL("ATTACH DATABASE '$path' AS encrypted KEY '$passphrase'")
