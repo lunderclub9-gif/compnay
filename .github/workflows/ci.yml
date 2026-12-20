@@ -164,23 +164,33 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: |
-            cd android
-            ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace 2>&1 | tee /tmp/gradle.log
-            code=${PIPESTATUS[0]}
-            if [ $code -ne 0 ]; then
-              echo "::error::$(tail -n 50 /tmp/gradle.log | tr '\n' ' ' | head -c 1800)"
-            fi
-            exit $code
+          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
           disable-animations: true
           emulator-boot-timeout: 600
+      - name: Diagnose instrumented test failures
+        if: always()
+        run: |
+          echo '=== test result files ==='
+          find android -type f \( -name '*.xml' \) -path '*test*' 2>/dev/null | head -50
+          echo '=== failures ==='
+          for f in $(find android -type f -name '*.xml' 2>/dev/null); do
+            if grep -q '<failure' "$f" 2>/dev/null; then
+              echo "FAILED in $f"
+              testcase=$(grep -o 'testcase name="[^"]*"' "$f" | head -1)
+              failure=$(grep -o '<failure[^>]*>[^<]*</failure>' "$f" | head -1 | head -c 500)
+              echo "::error::$testcase $failure"
+            fi
+          done
+          echo '=== gradle tail ==='
+          tail -n 40 /tmp/gradle.log 2>/dev/null || true
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: company-guard-android-instrumented-reports
           path: |
-            android/app/build/reports/androidTests/
+            android/app/build/reports/
+            android/app/build/outputs/androidTest-results/
             android/app/build/test-results/
           if-no-files-found: warn
           retention-days: 14
