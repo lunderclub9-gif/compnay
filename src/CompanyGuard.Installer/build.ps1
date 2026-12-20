@@ -66,13 +66,28 @@ try {
     Write-Host '3b/4 Génération de l''installateur unique (EXE Burn)'
     $bundleOut = Join-Path $env:RUNNER_TEMP 'bundle.out'
     $bundleErr = Join-Path $env:RUNNER_TEMP 'bundle.err'
-    $bundleProc = Start-Process -FilePath 'wix' -ArgumentList @('build','-ext','WixToolset.BootstrapperApplications.wixext/5.0.1','-arch','x64','-bindpath',$PSScriptRoot,'-o',(Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'),'Bundle.wxs') -Wait -PassThru -NoNewWindow -RedirectStandardOutput $bundleOut -RedirectStandardError $bundleErr
+    $bundleProc = Start-Process -FilePath 'wix' -ArgumentList @('build','-v','-ext','WixToolset.BootstrapperApplications.wixext/5.0.1','-arch','x64','-bindpath',$PSScriptRoot,'-o',(Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'),'Bundle.wxs') -Wait -PassThru -NoNewWindow -RedirectStandardOutput $bundleOut -RedirectStandardError $bundleErr
     Write-Host "wix bundle exit=$($bundleProc.ExitCode)"
     Write-Host '===== bundle stdout ====='
     Get-Content $bundleOut -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
     Write-Host '===== bundle stderr ====='
     Get-Content $bundleErr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
     if ($bundleProc.ExitCode -ne 0) { throw 'La génération du bundle Burn a échoué.' }
+
+    Write-Host '===== bundle extract (diagnostic) ====='
+    $extractDir = Join-Path $env:RUNNER_TEMP 'bundle-extract'
+    if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+    $extractProc = Start-Process -FilePath 'wix' -ArgumentList @('burn','extract','-o',$extractDir,'-oba',$extractDir,(Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe')) -Wait -PassThru -NoNewWindow `
+        -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'extract.out') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'extract.err')
+    Write-Host "wix burn extract exit=$($extractProc.ExitCode)"
+    Get-Content (Join-Path $env:RUNNER_TEMP 'extract.out') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    Get-Content (Join-Path $env:RUNNER_TEMP 'extract.err') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    Write-Host '--- extracted files ---'
+    Get-ChildItem $extractDir -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.FullName) = $($_.Length) bytes" }
+    Write-Host '--- manifest.xml ---'
+    $manifestPath = Join-Path $extractDir 'manifest.xml'
+    if (Test-Path $manifestPath) { Get-Content $manifestPath | ForEach-Object { Write-Host $_ } }
 
     # Embed an application manifest that declares Windows 10/11 support into the Burn EXE.
     # Without it Windows reports VersionNT 603 / build 9600 (Windows 8.1) to the installer,
