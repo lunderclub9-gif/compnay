@@ -148,24 +148,49 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
-      - name: Install Android SDK platform
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;default;x86_64"
+      - name: Install Android SDK platform and system image
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;default;x86_64" "emulator"
       - name: Enable KVM
         run: |
           ls -l /dev/kvm
           sudo chmod 666 /dev/kvm
           ls -l /dev/kvm
+      - name: Create AVD
+        run: |
+          echo "no" | avdmanager create avd -n test_avd -k "system-images;android-34;default;x86_64" --force
+          avdmanager list avd
       - name: Make Gradle wrapper executable
         working-directory: android
         run: chmod +x ./gradlew
-      - name: Run instrumented tests on emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
-          headless: true
-          disable-animations: true
+      - name: Boot emulator and run instrumented tests
+        run: |
+          export ANDROID_HOME=$ANDROID_SDK_ROOT
+          nohup $ANDROID_HOME/emulator/emulator -avd test_avd -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > /tmp/emu.log 2>&1 &
+          echo $! > /tmp/emu.pid
+          for i in $(seq 1 180); do
+            if adb devices 2>/dev/null | grep -q 'emulator-.*device'; then
+              boot=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+              if [ "$boot" = "1" ]; then
+                echo "Emulator booted after ${i} attempts (~$((i*5))s)"
+                break
+              fi
+            fi
+            sleep 5
+          done
+          echo "=== adb devices ==="
+          adb devices
+          echo "=== boot_completed ==="
+          adb shell getprop sys.boot_completed
+          echo "=== emu.log tail (pre-test) ==="
+          tail -20 /tmp/emu.log
+          set +e
+          cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
+          rc=$?
+          set -e
+          echo "=== emu.log tail (post-test) ==="
+          tail -40 /tmp/emu.log
+          kill $(cat /tmp/emu.pid) 2>/dev/null || true
+          exit $rc
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
