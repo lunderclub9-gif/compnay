@@ -164,7 +164,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
+          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace -Pandroid.testInstrumentationRunnerArguments.class=com.companyguard.app.SmokeTest
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
