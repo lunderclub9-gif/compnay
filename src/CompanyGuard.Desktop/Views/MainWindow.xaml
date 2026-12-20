@@ -15,6 +15,8 @@
             <Button Content="Contrats" Command="{Binding NavigateContractsCommand}" Margin="8,2"/>
             <Button Content="Documents" Command="{Binding NavigateDocumentsCommand}" Margin="8,2"/>
             <Button Content="Biens" Command="{Binding NavigateAssetsCommand}" Margin="8,2"/>
+            <Button Content="Employés" Command="{Binding NavigateEmployeesCommand}" Margin="8,2"/>
+            <Button Content="Véhicules" Command="{Binding NavigateVehiclesCommand}" Margin="8,2"/>
             <Button Content="Recherche" Command="{Binding NavigateSearchCommand}" Margin="8,2"/>
             <Button Content="Corbeille" Command="{Binding NavigateTrashCommand}" Margin="8,2"/>
             <Button Content="Sauvegarde" Command="{Binding NavigateBackupCommand}" Margin="8,2"/>

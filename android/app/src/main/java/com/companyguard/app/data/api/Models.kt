@@ -60,6 +60,86 @@ data class AssetDto(val id: String, val userId: String, val name: String, val de
 data class AssetCreateRequest(val name: String, val description: String?, val assetType: String, val identifier: String?, val purchaseDateUtc: String?, val registrationInfo: String?, val responsibleUserId: String?)
 data class MaintenanceDto(val id: String, val assetId: String, val performedAtUtc: String, val description: String, val performedByUserId: String?, val nextDueUtc: String?)
 data class MaintenanceCreateRequest(val performedAtUtc: String, val description: String, val performedByUserId: String?, val nextDueUtc: String?)
+data class MaintenanceReminderResponse(val created: Int, val reminderIds: List<String>)
+
+data class VehicleDto(
+    val id: String,
+    val userId: String,
+    val name: String,
+    val description: String?,
+    val vehicleType: String,
+    val registration: String?,
+    val insurancePolicy: String?,
+    val insuranceExpiryUtc: String?,
+    val technicalInspectionExpiryUtc: String?,
+    val mileage: Long,
+    val identifier: String?,
+    val responsibleUserId: String?,
+    val status: String,
+    val createdAtUtc: String,
+    val updatedAtUtc: String,
+    val revision: Long = 0
+)
+
+data class VehicleCreateRequest(
+    val userId: String,
+    val name: String,
+    val description: String?,
+    val vehicleType: String,
+    val registration: String?,
+    val insurancePolicy: String?,
+    val insuranceExpiryUtc: String?,
+    val technicalInspectionExpiryUtc: String?,
+    val mileage: Long,
+    val identifier: String?,
+    val responsibleUserId: String?
+)
+
+data class VehicleUpdateRequest(
+    val name: String,
+    val description: String?,
+    val vehicleType: String,
+    val registration: String?,
+    val insurancePolicy: String?,
+    val insuranceExpiryUtc: String?,
+    val technicalInspectionExpiryUtc: String?,
+    val mileage: Long,
+    val identifier: String?,
+    val responsibleUserId: String?,
+    val status: String
+)
+
+data class EmployeeDto(
+    val id: String,
+    val userId: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val jobTitle: String?,
+    val department: String?,
+    val isActive: Boolean,
+    val createdAtUtc: String,
+    val updatedAtUtc: String,
+    val revision: Long = 0
+)
+
+data class EmployeeCreateRequest(
+    val userId: String,
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val jobTitle: String?,
+    val department: String?
+)
+
+data class EmployeeUpdateRequest(
+    val firstName: String,
+    val lastName: String,
+    val email: String,
+    val jobTitle: String?,
+    val department: String?,
+    val isActive: Boolean
+)
 
 // ---------- Sync (baseline V1.0) ----------
 

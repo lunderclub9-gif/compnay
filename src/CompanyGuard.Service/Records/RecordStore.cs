@@ -6,7 +6,7 @@ using Microsoft.Data.Sqlite;
 
 namespace CompanyGuard.Service.Records;
 
-public sealed class RecordStore
+public sealed partial class RecordStore
 {
     private readonly SqliteConnectionFactory _factory;
     public RecordStore(SqliteConnectionFactory factory) => _factory = factory;

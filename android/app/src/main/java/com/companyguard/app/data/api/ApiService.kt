@@ -2,7 +2,9 @@ package com.companyguard.app.data.api
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PUT
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -66,12 +68,59 @@ interface ApiService {
     @POST("api/v1/assets/{id}/maintenance")
     suspend fun createMaintenance(@Header("Authorization") authorization: String, @Path("id") assetId: String, @Body request: MaintenanceCreateRequest): Response<MaintenanceDto>
 
+    @GET("api/v1/employees")
+    suspend fun employees(@Header("Authorization") authorization: String): Response<List<EmployeeDto>>
+
+    @POST("api/v1/employees")
+    suspend fun createEmployee(@Header("Authorization") authorization: String, @Body request: EmployeeCreateRequest): Response<EmployeeDto>
+
+    @PUT("api/v1/employees/{id}")
+    suspend fun updateEmployee(@Header("Authorization") authorization: String, @Path("id") id: String, @Body request: EmployeeUpdateRequest): Response<EmployeeDto>
+
+    @POST("api/v1/employees/{id}/deactivate")
+    suspend fun deactivateEmployee(@Header("Authorization") authorization: String, @Path("id") id: String): Response<Unit>
+
+    @POST("api/v1/employees/{id}/reactivate")
+    suspend fun reactivateEmployee(@Header("Authorization") authorization: String, @Path("id") id: String): Response<Unit>
+
+    @DELETE("api/v1/employees/{id}")
+    suspend fun deleteEmployee(@Header("Authorization") authorization: String, @Path("id") id: String): Response<Unit>
+
+    @GET("api/v1/sync/pull")
+    suspend fun searchEmployees(@Header("Authorization") authorization: String, @Query("q") q: String): Response<List<EmployeeDto>>
+
+    @GET("api/v1/vehicles")
+    suspend fun vehicles(@Header("Authorization") authorization: String): Response<List<VehicleDto>>
+
+    @POST("api/v1/vehicles")
+    suspend fun createVehicle(@Header("Authorization") authorization: String, @Body request: VehicleCreateRequest): Response<VehicleDto>
+
+    @PUT("api/v1/vehicles/{id}")
+    suspend fun updateVehicle(@Header("Authorization") authorization: String, @Path("id") id: String, @Body request: VehicleUpdateRequest): Response<VehicleDto>
+
+    @DELETE("api/v1/vehicles/{id}")
+    suspend fun deleteVehicle(@Header("Authorization") authorization: String, @Path("id") id: String): Response<Unit>
+
+    @GET("api/v1/vehicles/{id}/maintenance")
+    suspend fun vehicleMaintenance(@Header("Authorization") authorization: String, @Path("id") vehicleId: String): Response<List<MaintenanceDto>>
+
+    @POST("api/v1/vehicles/{id}/maintenance")
+    suspend fun createVehicleMaintenance(@Header("Authorization") authorization: String, @Path("id") vehicleId: String, @Body request: MaintenanceCreateRequest): Response<MaintenanceDto>
+
+    @POST("api/v1/vehicles/{id}/maintenance/reminders")
+    suspend fun generateVehicleMaintenanceReminders(@Header("Authorization") authorization: String, @Path("id") vehicleId: String): Response<MaintenanceReminderResponse>
+
     @GET("api/v1/sync/pull")
     suspend fun pull(
         @Header("Authorization") authorization: String,
         @Query("since") since: Long,
         @Query("deviceId") deviceId: String?
     ): Response<SyncPullResponse>
+
+    @POST("api/v1/pairing/redeem")
+    suspend fun redeemPairingKey(
+        @Body request: PairingRedeemRequest
+    ): Response<PairingRedeemResponse>
 
     @POST("api/v1/sync/push")
     suspend fun push(

@@ -18,7 +18,7 @@ public sealed class SyncEntityApplier
 {
     private static readonly HashSet<string> KnownTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "reminder", "contract", "task", "document", "asset",
+        "reminder", "contract", "task", "document", "asset", "employee", "vehicle",
     };
 
     private readonly ReminderStore _reminders;
@@ -53,6 +53,8 @@ public sealed class SyncEntityApplier
             "task" => TryParseTask(payloadJson, out _),
             "document" => TryParseDocument(payloadJson, out _),
             "asset" => TryParseAsset(payloadJson, out _),
+            "employee" => TryParseEmployee(payloadJson, out _),
+            "vehicle" => TryParseVehicle(payloadJson, out _),
             _ => false,
         };
         if (!valid)
@@ -64,6 +66,8 @@ public sealed class SyncEntityApplier
                 "task" => "Charge utile de la tâche invalide.",
                 "document" => "Charge utile du document invalide.",
                 "asset" => "Charge utile du bien invalide.",
+                "employee" => "Charge utile de l'employé invalide.",
+                "vehicle" => "Charge utile du véhicule invalide.",
                 _ => "Charge utile invalide.",
             };
         }
@@ -82,6 +86,8 @@ public sealed class SyncEntityApplier
                 "task" => ApplyTask(op, userId),
                 "document" => ApplyDocument(op, userId),
                 "asset" => ApplyAsset(op, userId),
+                "employee" => ApplyEmployee(op, userId),
+                "vehicle" => ApplyVehicle(op, userId),
                 _ => false,
             };
         }
@@ -442,6 +448,168 @@ public sealed class SyncEntityApplier
             ReadString(root.Element, "identifier", "Identifier"),
             purchase,
             ReadString(root.Element, "registrationInfo", "registration_info"),
+            ReadString(root.Element, "responsibleUserId", "responsible_user_id"),
+            ReadString(root.Element, "status", "Status"));
+        return true;
+    }
+
+    // ---------- employee ----------
+
+    private bool ApplyEmployee(SyncPushOperation op, string userId)
+    {
+        var existing = _records.GetEmployee(op.EntityId);
+        if (existing is not null && existing.UserId != userId) return false;
+        if (op.Operation.Equals("delete", StringComparison.OrdinalIgnoreCase))
+        {
+            if (existing is not null) _records.DeleteEmployee(op.EntityId);
+            return true;
+        }
+        if (!TryParseEmployee(op.PayloadJson, out var payload) || payload is null) return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var employee = new Employee
+        {
+            Id = op.EntityId,
+            UserId = existing?.UserId ?? userId,
+            CreatedByUserId = existing?.CreatedByUserId ?? userId,
+            FirstName = payload.FirstName,
+            LastName = payload.LastName,
+            Email = payload.Email,
+            JobTitle = payload.JobTitle,
+            Department = payload.Department,
+            IsActive = payload.IsActive,
+            CreatedAtUtc = existing?.CreatedAtUtc ?? now,
+            UpdatedAtUtc = now,
+            DeletedAtUtc = null,
+            Revision = existing?.Revision ?? 1,
+            OriginDeviceId = existing?.OriginDeviceId,
+            ChangeSeq = existing?.ChangeSeq ?? 0,
+        };
+        if (existing is null) _records.CreateEmployee(employee);
+        else _records.UpdateEmployee(employee);
+        return true;
+    }
+
+    private sealed record EmployeePayload(
+        string FirstName,
+        string LastName,
+        string Email,
+        string? JobTitle,
+        string? Department,
+        bool IsActive);
+
+    private static bool TryParseEmployee(string? payloadJson, out EmployeePayload? payload)
+    {
+        payload = null;
+        if (!TryOpen(payloadJson, out var root)) return false;
+        using var document = root.Document!;
+
+        var firstName = ReadString(root.Element, "firstName", "first_name");
+        var lastName = ReadString(root.Element, "lastName", "last_name");
+        var email = ReadString(root.Element, "email", "Email");
+        if (string.IsNullOrWhiteSpace(firstName) ||
+            string.IsNullOrWhiteSpace(lastName) ||
+            string.IsNullOrWhiteSpace(email)) return false;
+
+        payload = new EmployeePayload(
+            firstName.Trim(),
+            lastName.Trim(),
+            email.Trim(),
+            ReadString(root.Element, "jobTitle", "job_title"),
+            ReadString(root.Element, "department", "Department"),
+            ReadOptionalBool(root.Element, "isActive") ?? true);
+        return true;
+    }
+
+    // ---------- vehicle ----------
+
+    private bool ApplyVehicle(SyncPushOperation op, string userId)
+    {
+        var existing = _records.GetVehicle(op.EntityId);
+        if (existing is not null && existing.UserId != userId) return false;
+        if (op.Operation.Equals("delete", StringComparison.OrdinalIgnoreCase))
+        {
+            if (existing is not null) _records.DeleteVehicle(op.EntityId);
+            return true;
+        }
+        if (!TryParseVehicle(op.PayloadJson, out var payload) || payload is null) return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var vehicle = new Vehicle
+        {
+            Id = op.EntityId,
+            UserId = existing?.UserId ?? userId,
+            CreatedByUserId = existing?.CreatedByUserId ?? userId,
+            Name = payload.Name,
+            Description = payload.Description,
+            VehicleType = payload.VehicleType,
+            Registration = payload.Registration,
+            InsurancePolicy = payload.InsurancePolicy,
+            InsuranceExpiryUtc = payload.InsuranceExpiryUtc,
+            TechnicalInspectionExpiryUtc = payload.TechnicalInspectionExpiryUtc,
+            Mileage = payload.Mileage,
+            Identifier = payload.Identifier,
+            ResponsibleUserId = payload.ResponsibleUserId,
+            Status = payload.Status ?? existing?.Status ?? "active",
+            CreatedAtUtc = existing?.CreatedAtUtc ?? now,
+            UpdatedAtUtc = now,
+            DeletedAtUtc = null,
+            Revision = existing?.Revision ?? 1,
+            OriginDeviceId = existing?.OriginDeviceId,
+            ChangeSeq = existing?.ChangeSeq ?? 0,
+        };
+        if (existing is null) _records.CreateVehicle(vehicle);
+        else _records.UpdateVehicle(vehicle);
+        return true;
+    }
+
+    private sealed record VehiclePayload(
+        string Name,
+        string? Description,
+        string VehicleType,
+        string? Registration,
+        string? InsurancePolicy,
+        DateTimeOffset? InsuranceExpiryUtc,
+        DateTimeOffset? TechnicalInspectionExpiryUtc,
+        long Mileage,
+        string? Identifier,
+        string? ResponsibleUserId,
+        string? Status);
+
+    private static bool TryParseVehicle(string? payloadJson, out VehiclePayload? payload)
+    {
+        payload = null;
+        if (!TryOpen(payloadJson, out var root)) return false;
+        using var document = root.Document!;
+
+        var name = ReadString(root.Element, "name", "Name");
+        var vehicleType = ReadString(root.Element, "vehicleType", "vehicle_type");
+        if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(vehicleType)) return false;
+
+        long mileage = 0;
+        if (root.Element.TryGetProperty("mileage", out var mileageValue))
+        {
+            if (mileageValue.ValueKind == JsonValueKind.Number)
+                mileage = mileageValue.TryGetInt64(out var parsed) ? parsed : 0;
+            else if (mileageValue.ValueKind == JsonValueKind.String &&
+                long.TryParse(mileageValue.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedString))
+                mileage = parsedString;
+        }
+        if (mileage < 0) return false;
+
+        DateTimeOffset? insurance = TryReadDate(root.Element, out var insuranceDate, "insuranceExpiryUtc", "insurance_expiry_utc") ? insuranceDate : null;
+        DateTimeOffset? inspection = TryReadDate(root.Element, out var inspectionDate, "technicalInspectionExpiryUtc", "technical_inspection_expiry_utc") ? inspectionDate : null;
+
+        payload = new VehiclePayload(
+            name.Trim(),
+            ReadString(root.Element, "description", "Description"),
+            vehicleType.Trim(),
+            ReadString(root.Element, "registration", "Registration"),
+            ReadString(root.Element, "insurancePolicy", "insurance_policy"),
+            insurance,
+            inspection,
+            mileage,
+            ReadString(root.Element, "identifier", "Identifier"),
             ReadString(root.Element, "responsibleUserId", "responsible_user_id"),
             ReadString(root.Element, "status", "Status"));
         return true;
