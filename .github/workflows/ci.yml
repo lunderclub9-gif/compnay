@@ -170,30 +170,30 @@ jobs:
           emulator-boot-timeout: 600
       - name: Diagnose
         if: always()
-        run: python3 - <<'PYEOF'
-import os, glob, xml.etree.ElementTree as ET
-diag = ""
-for root, dirs, files in os.walk("android/app/build"):
-    for fn in files:
-        if not fn.endswith(".xml"):
-            continue
-        path = os.path.join(root, fn)
-        diag += "\n===== %s =====\n" % path
-        try:
-            tree = ET.parse(path)
-        except Exception as e:
-            diag += "parse err: %s\n" % e
-            continue
-        for tc in tree.iter("testcase"):
-            for fl in tc.findall("failure") + tc.findall("error"):
-                diag += "FAIL %s.%s :: %s\n" % (tc.get("classname"), tc.get("name"), (fl.get("message") or "")[:500])
-                diag += (fl.text or "")[:3000] + "\n"
-if not diag.strip():
-    diag = "No XML found"
-with open("ci-diagnostic.txt", "w") as fh:
-    fh.write(diag)
-print("WROTE", len(diag))
-PYEOF
+        shell: python
+        run: |
+          import os, xml.etree.ElementTree as ET
+          diag = ""
+          for root, dirs, files in os.walk("android/app/build"):
+              for fn in files:
+                  if not fn.endswith(".xml"):
+                      continue
+                  path = os.path.join(root, fn)
+                  diag += "\n===== %s =====\n" % path
+                  try:
+                      tree = ET.parse(path)
+                  except Exception as e:
+                      diag += "parse err: %s\n" % e
+                      continue
+                  for tc in tree.iter("testcase"):
+                      for fl in tc.findall("failure") + tc.findall("error"):
+                          diag += "FAIL %s.%s :: %s\n" % (tc.get("classname"), tc.get("name"), (fl.get("message") or "")[:500])
+                          diag += (fl.text or "")[:3000] + "\n"
+          if not diag.strip():
+              diag = "No XML found"
+          with open("ci-diagnostic.txt", "w") as fh:
+              fh.write(diag)
+          print("WROTE", len(diag))
       - name: Upload diagnostic
         if: always()
         uses: actions/upload-artifact@v4
