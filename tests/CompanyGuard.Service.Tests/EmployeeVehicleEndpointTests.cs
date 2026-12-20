@@ -238,7 +238,7 @@ public sealed class EmployeeVehicleEndpointTests
             var pin = runtime.ServerPinSha256;
             var handler = new HttpClientHandler
             {
-                ServerCertificateCustomValidationCallback = (_, certificate, _) =>
+                ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
                     certificate is not null && string.Equals(Convert.ToHexStringLower(SHA256.HashData(certificate.GetRawCertData())), pin, StringComparison.Ordinal),
             };
             return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
