@@ -168,20 +168,27 @@ jobs:
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
-      - name: Publish instrumented test summary
-        if: always()
+      - name: Emit failure annotations
+        if: failure()
         run: |
-          echo "## Instrumented test results" >> "$GITHUB_STEP_SUMMARY"
-          found=0
-          while IFS= read -r f; do
-            found=1
-            echo "### $f" >> "$GITHUB_STEP_SUMMARY"
-            cat "$f" >> "$GITHUB_STEP_SUMMARY"
-          done < <(find android/app/build/outputs/androidTest-results -name '*.xml' 2>/dev/null)
-          if [ "$found" = "0" ]; then
-            echo "No androidTest XML results found." >> "$GITHUB_STEP_SUMMARY"
-            find android/app/build -maxdepth 4 -type d 2>/dev/null | head -40 >> "$GITHUB_STEP_SUMMARY"
-          fi
+          for f in $(find android/app/build/outputs/androidTest-results -name '*.xml' 2>/dev/null); do
+            python3 - "$f" <<'PY'
+import sys, xml.etree.ElementTree as ET
+f=sys.argv[1]
+try:
+    tree=ET.parse(f)
+except Exception as e:
+    print(f"::error::cannot parse {f}: {e}")
+    sys.exit(0)
+for tc in tree.iter("testcase"):
+    for fl in tc.findall("failure"):
+        msg = (fl.get("message","") or "").replace("\n"," ")[:400]
+        print(f"::error:: {tc.get('name')}: {msg}")
+    for er in tc.findall("error"):
+        msg = (er.get("message","") or "").replace("\n"," ")[:400]
+        print(f"::error:: {tc.get('name')}: {msg}")
+PY
+          done
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
