@@ -45,7 +45,8 @@ public sealed class BackupEndpointTests
         { Content = JsonContent.Create(new BackupRunRequest("secret-pass", "local", "daily")) };
         runReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
         using var runResp = await fixture.Client.SendAsync(runReq);
-        runResp.EnsureSuccessStatusCode();
+        Assert.True(runResp.IsSuccessStatusCode,
+            $"Backup run failed with {(int)runResp.StatusCode}: {await runResp.Content.ReadAsStringAsync()}\n{fixture.ReadServiceLogs()}");
         var run = await runResp.Content.ReadFromJsonAsync<BackupRunResponse>();
         Assert.NotNull(run);
         Assert.True(run!.Encrypted);
@@ -136,6 +137,9 @@ public sealed class BackupEndpointTests
             var addresses = _runtime.Application.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
             return addresses.Single() + route;
         }
+        public string ReadServiceLogs() => string.Join(
+            Environment.NewLine,
+            Directory.GetFiles(Paths.LogDirectory, "companyguard-*.log").Select(File.ReadAllText));
         public async ValueTask DisposeAsync() { Client.Dispose(); await _runtime.DisposeAsync(); }
         private static HttpClient CreateClient(ServiceRuntime runtime)
         {

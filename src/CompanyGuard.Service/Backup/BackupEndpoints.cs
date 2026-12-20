@@ -7,6 +7,8 @@ using CompanyGuard.Service.Identity;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Data.Sqlite;
 using System.Globalization;
 using System.IO.Compression;
@@ -102,8 +104,10 @@ public static class BackupEndpoints
 
                 return Results.Ok(new BackupRunResponse(backupId, sha, size, encrypted, destination));
             }
-            catch
+            catch (Exception exception)
             {
+                var logger = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("CompanyGuard.Service.Backup");
+                logger.LogError(exception, "Backup run {BackupId} failed.", backupId);
                 try { if (File.Exists(filePath)) File.Delete(filePath); } catch { }
                 return Results.Problem("La sauvegarde a échoué.", statusCode: 500);
             }
