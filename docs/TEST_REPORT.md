@@ -23,11 +23,11 @@
 | CompanyGuard.Data.Tests | 8 | 0 | 0 | 8 |
 | CompanyGuard.OfflineSync.Tests | 12 | 0 | 0 | 12 |
 | CompanyGuard.Updater.Tests | 5 | 0 | 0 | 5 |
-| CompanyGuard.Service.Tests | 100 | 0 | 6 | 106 |
+| CompanyGuard.Service.Tests | 110 | 0 | 6 | 116 |
 
 Skipped tests (6) are Windows-only: DPAPI machine-scope protection and named-pipe SID policy. These require a Windows host.
 
-**Total: 137 passed, 0 failed, 6 skipped.**
+**Total: 147 passed, 0 failed, 6 skipped.**
 
 ## Android
 
@@ -94,6 +94,32 @@ The Android job in `ci.yml` builds the debug APK (`assembleDebug`) and runs unit
 - **Local (this sandbox):** run with .NET 10.0.405 SDK installed on 2026-12-20.
 - **Manual script:** a reproducible PowerShell procedure the owner runs on a real host (`scripts/windows-acceptance-test.ps1`). NOT yet executed.
 - **Physical device:** requires real hardware. Marked NOT RUN until an owner provides results.
+
+## MSI failure investigation on Windows 11 (2026-12-20)
+
+A real Windows 11 host reported `MSI Error 1603` while installing `COMPANY GUARD 1.0.0.0`. The MSI log showed `VersionNT=603`, `VersionNT64=603` and `WindowsBuild=9600` on a machine that is in fact Windows 11 build 26300.
+
+### Root cause
+
+1. `VersionNT` is **by design** `603` on Windows 10 and Windows 11 (Microsoft documents this). It cannot distinguish Windows 11 from Windows 8.1. It is not a bug in this project, and it is not a usable detection signal.
+2. `WindowsBuild` is the property that carries the real OS build number, but only when the process that launches the MSI carries an application manifest declaring Windows 10/11 support. `msiexec.exe` (the Windows Installer engine) ships a manifest frozen at Windows 8.1, so when the MSI is launched directly with `msiexec`, both `VersionNT` and `WindowsBuild` report `9600`.
+3. The Burn bundle EXE (`COMPANY-GUARD-Setup.exe`) is the supported entry point. It now carries `src/CompanyGuard.Installer/CompanyGuard.Setup.manifest` declaring the Windows 10/11 `supportedOS` GUID, embedded through `mt.exe` in `build.ps1`. All shipped executables (Desktop, Notifier, Service, Updater) carry the same manifest.
+4. The MSI (`Package.wxs`) contains no `VersionNT`-based condition and no OS-version launch condition that could reject Windows 11. OS detection uses `WindowsBuild` only.
+5. The 1603 itself is a fatal install error. The MSI log's first `Return value 3` line names the failing standard action. Without that log on this host, the failing action could not be identified here; the most common cause for this package shape is a service that fails to start during `ServiceControl Start="install"` (ACL, DPAPI, or .NET runtime issue). The smoke test on `windows-latest` passed, so the failure is specific to the host configuration.
+
+### Files changed
+
+- `src/CompanyGuard.Service/app.manifest` (new) and `src/CompanyGuard.Service/CompanyGuard.Service.csproj` (manifest reference).
+- `src/CompanyGuard.Updater/app.manifest` (new) and `src/CompanyGuard.Updater/CompanyGuard.Updater.csproj` (manifest reference).
+- `src/CompanyGuard.Installer/CompanyGuard.Setup.manifest` (new).
+- `src/CompanyGuard.Installer/build.ps1` (embeds the manifest into the Burn EXE with `mt.exe`).
+- `src/CompanyGuard.Installer/Package.wxs` (OS detection note; `COMPANYGUARD_WINDOWS_BUILD` property from `WindowsBuild`; no `VersionNT`).
+- `tests/CompanyGuard.Service.Tests/WindowsCompatibilityDetectionTests.cs` (new, 10 tests).
+- `docs/TEST_REPORT.md` (this section).
+
+### Windows 11 verification status
+
+- NOT RUN on a real Windows 11 host. The owner must run `scripts/windows-acceptance-test.ps1` against the new `COMPANY-GUARD-Setup.exe` and record results here. Until then, the 1603 root cause on that specific host is not confirmed.
 
 ## Summary
 

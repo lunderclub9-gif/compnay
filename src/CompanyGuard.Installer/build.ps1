@@ -59,6 +59,36 @@ try {
     Write-Host '3b/4 Génération de l''installateur unique (EXE Burn)'
     wix build -ext WixToolset.BootstrapperApplications.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe') Bundle.wxs
     if ($LASTEXITCODE -ne 0) { throw 'La génération du bundle Burn a échoué.' }
+
+    # Embed an application manifest that declares Windows 10/11 support into the Burn EXE.
+    # Without it Windows reports VersionNT 603 / build 9600 (Windows 8.1) to the installer,
+    # which breaks OS detection for everything launched from the bundle.
+    $mt = Get-Command mt.exe -ErrorAction SilentlyContinue
+    if (-not $mt) {
+        $sdkRoots = @(
+            'C:\Program Files (x86)\Windows Kits\10\bin',
+            'C:\Program Files\Windows Kits\10\bin'
+        )
+        foreach ($sdkRoot in $sdkRoots) {
+            if (Test-Path $sdkRoot) {
+                $candidate = Get-ChildItem -Path $sdkRoot -Recurse -Filter mt.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($candidate) { $mt = $candidate; break }
+            }
+        }
+    }
+    if ($mt) {
+        $mtPath = if ($mt -is [System.IO.FileInfo]) { $mt.FullName } else { $mt.Source }
+        $manifestPath = Join-Path $PSScriptRoot 'CompanyGuard.Setup.manifest'
+        $exePath = Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'
+        & $mtPath /manifest $manifestPath /outputresource:"$exePath;#1" 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "mt.exe n'a pas pu intégrer le manifeste dans l'EXE (code $LASTEXITCODE). L'EXE reste sans manifeste Windows 10."
+        } else {
+            Write-Host 'Manifeste Windows 10/11 intégré dans COMPANY-GUARD-Setup.exe.'
+        }
+    } else {
+        Write-Warning "mt.exe introuvable : le manifeste Windows 10/11 n'a pas été intégré dans COMPANY-GUARD-Setup.exe."
+    }
 }
 finally {
     Pop-Location

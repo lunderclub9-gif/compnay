@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>CompanyGuard.Service</RootNamespace>
     <AssemblyName>CompanyGuard.Service</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>

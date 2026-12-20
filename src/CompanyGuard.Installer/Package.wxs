@@ -161,7 +161,17 @@
             </Component>
         </ComponentGroup>
 
-        <!-- Runtime compatibility is enforced by the bundled .NET 10 application; VersionNT is compatibility-shimmed on current Windows Server runners. -->
+        <!--
+            OS detection note: the standard MSI OS-version property is by design 603 on Windows 10
+            and Windows 11 (Microsoft documents this). It must NOT be used to gate or detect
+            Windows 11. Use the WindowsBuild property (the real OS build number reported by the
+            installer engine) instead, and only through a host executable that carries a manifest
+            declaring Windows 10/11 support (CompanyGuard.Setup.manifest, embedded into
+            COMPANY-GUARD-Setup.exe by build.ps1). Launching the MSI directly with msiexec (whose
+            manifest is frozen at Windows 8.1) would make the OS-version property and WindowsBuild
+            report 9600, so the Burn bundle EXE is the supported entry point.
+        -->
+        <Property Id="COMPANYGUARD_WINDOWS_BUILD" Value="[WindowsBuild]" Secure="yes" />
 
         <!-- Data is never deleted by the uninstaller. The runbook explains how to remove it. -->
         <Property Id="ARPNOREMOVE" Value="0" />
