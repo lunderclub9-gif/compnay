@@ -18,7 +18,7 @@ COMPANY GUARD uses a **WiX 5 MSI package** with a **virtual service account** (`
 |---|---|
 | Windows Service as LocalSystem | Rejected. LocalSystem has excessive privileges and can read every file on the machine. The virtual service account limits blast radius. |
 | Background process supervised by the desktop app | Rejected for production. It would stop when the desktop closes, violating requirement 8 (server stays available). |
-| WiX Burn bootstrapper (EXE wrapper) | Considered for producing a single `COMPANY-GUARD-Setup.exe`. The current build produces an MSI. A Burn bootstrapper would be added on top of the MSI. **Not yet implemented** in this branch. |
+| WiX Burn bootstrapper (EXE wrapper) | Implemented. `src/CompanyGuard.Installer/Bundle.wxs` wraps the MSI into a single `COMPANY-GUARD-Setup.exe` using `WixStandardBootstrapperApplication` (hyperlink license theme). `build.ps1` builds both the MSI and the bundle. |
 | Docker / Supabase Local | Evaluated. Supabase Local requires Docker Desktop, which is heavy and not suitable for a single-installer Windows product. See section 4. |
 
 ## 3. Service identity and security
@@ -70,7 +70,7 @@ C:\ProgramData\CompanyGuard\
 
 ## 8. Known limitations
 
-- The installer produces an MSI. A single EXE bootstrapper (WiX Burn) is not yet implemented.
+- The installer is delivered as a single EXE (`COMPANY-GUARD-Setup.exe`) built with a WiX 5 Burn bundle that embeds the MSI. The MSI remains available as `COMPANY-GUARD-Setup.msi`.
 - Supabase Local is not implemented; SQLite is used.
 - Android build and tests are NOT RUN (no SDK in this environment).
 - Windows installer build and smoke tests are NOT RUN (no WiX toolset in this environment).

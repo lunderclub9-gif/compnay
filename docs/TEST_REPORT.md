@@ -54,9 +54,29 @@ Skipped tests (6) are Windows-only: DPAPI machine-scope protection and named-pip
 | Uninstall and data preservation test | NOT RUN |
 | Security and permission tests | NOT RUN (Windows ACL tests skipped) |
 
+## Windows installer (updated 2026-12-20)
+
+The installer is now a single self-contained executable, `COMPANY-GUARD-Setup.exe`, built with a WiX 5 Burn bundle that embeds the WiX MSI (`COMPANY-GUARD-Setup.msi`). The MSI keeps the virtual service account `NT SERVICE\CompanyGuardService`, the ACLs, the firewall rule and the permanent data directory. The previous Inno Setup path that installed the service as `LocalSystem` is no longer used.
+
+Build and smoke tests run on the `windows-latest` GitHub Actions runner (`ci.yml` job `windows-installer` and `company-guard-setup-exe.yml`). This Linux host still cannot build or run them.
+
+| Item | Status |
+|---|---|
+| Burn bundle EXE build | NOT RUN on this host; runs in CI |
+| MSI build (WiX) | NOT RUN on this host; runs in CI |
+| Installer smoke test (MSI) | NOT RUN on this host; runs in CI |
+| Service installation under virtual account | NOT RUN on this host; runs in CI |
+| Service startup / restart / reboot | NOT RUN (requires Windows host) |
+| Desktop launch and connection | NOT RUN (requires Windows host) |
+| Database persistence / upgrade / uninstall | NOT RUN (requires Windows host) |
+
+## Android (updated 2026-12-20)
+
+The Android job in `ci.yml` builds the debug APK (`assembleDebug`) and runs unit plus instrumented tests on an API 34 emulator. This Linux host still has no Android SDK, so results come from CI.
+
 ## Summary
 
-- Cross-platform code builds and all non-Windows tests pass.
-- Windows-specific code (service, notifier, installer) cannot be built or tested on this Linux host.
-- Android cannot be built or tested on this host.
+- Cross-platform code builds and all non-Windows tests pass (137 passed, 0 failed, 6 skipped).
+- Windows-specific code (service, notifier, installer) cannot be built or tested on this Linux host; CI is configured to build `COMPANY-GUARD-Setup.exe` and run the MSI smoke test.
+- Android cannot be built or tested on this host; CI is configured to build the APK and run tests.
 - No test results are fabricated. All untested items are marked NOT RUN.

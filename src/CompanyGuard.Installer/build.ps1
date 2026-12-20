@@ -46,17 +46,26 @@ if ($SkipInstaller) {
     exit 0
 }
 
-Write-Host '3/4 Génération du paquet WiX'
+Write-Host '3/4 Génération du paquet WiX (MSI)'
 wix extension add --global WixToolset.Firewall.wixext/5.0.1
 if ($LASTEXITCODE -ne 0) { throw "WiX Firewall extension installation failed." }
+wix extension add --global WixToolset.BootstrapperApplications.wixext/5.0.1
+if ($LASTEXITCODE -ne 0) { throw "WiX BootstrapperApplications extension installation failed." }
 Push-Location $PSScriptRoot
 try {
     wix build -ext WixToolset.Firewall.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi') Package.wxs
-    if ($LASTEXITCODE -ne 0) { throw 'La génération WiX a échoué.' }
+    if ($LASTEXITCODE -ne 0) { throw 'La génération WiX MSI a échoué.' }
+
+    Write-Host '3b/4 Génération de l''installateur unique (EXE Burn)'
+    wix build -ext WixToolset.BootstrapperApplications.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe') Bundle.wxs
+    if ($LASTEXITCODE -ne 0) { throw 'La génération du bundle Burn a échoué.' }
 }
 finally {
     Pop-Location
 }
+
+if (-not (Test-Path (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi'))) { throw 'MSI manquant.' }
+if (-not (Test-Path (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'))) { throw 'EXE manquant.' }
 
 Write-Host '4/4 Terminé. Le paquet n''est PAS signé.'
 Write-Host 'La signature avec la clé hors ligne du propriétaire reste une étape manuelle.'
