@@ -32,7 +32,7 @@ try {
     $service = Get-Service -Name 'CompanyGuardService' -ErrorAction Stop
     $serviceConfiguration = Get-CimInstance Win32_Service -Filter "Name='CompanyGuardService'"
     if (-not $serviceConfiguration -or $serviceConfiguration.StartMode -ne 'Auto') {
-        throw 'CompanyGuardService n’est pas configuré pour démarrer automatiquement avec Windows.'
+        throw 'CompanyGuardService n''est pas configure pour demarrer automatiquement avec Windows.'
     }
 
     if ($service.Status -ne 'Running') {
@@ -76,7 +76,7 @@ try {
     $arpEntry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -eq 'COMPANY GUARD' } |
         Select-Object -First 1
-    if (-not $arpEntry) { throw 'COMPANY GUARD n’est pas enregistrée dans les applications installées de Windows.' }
+    if (-not $arpEntry) { throw 'COMPANY GUARD n''est pas enregistre dans les applications installees de Windows.' }
 
     $desktopShortcutPath = $desktopShortcutCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $desktopShortcutPath) { throw 'Raccourci COMPANY GUARD absent du Bureau.' }
@@ -116,7 +116,7 @@ try {
 
     if (-not $desktopProcess -or $desktopProcess.MainWindowHandle -eq 0 -or
         $desktopProcess.MainWindowTitle -ne 'COMPANY GUARD') {
-        throw 'L’interface WPF ne s’est pas ouverte via le raccourci du Bureau.'
+        throw 'L''interface WPF ne s''est pas ouverte via le raccourci du Bureau.'
     }
     Write-Host "Verified WPF window '$($desktopProcess.MainWindowTitle)' launched from $desktopShortcutPath."
 }

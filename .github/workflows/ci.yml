@@ -111,6 +111,8 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease assembleDebugAndroidTest
       - name: Generate APK SHA-256 checksum
         run: (cd app/build/outputs/apk/debug && sha256sum app-debug.apk > app-debug.apk.sha256)
+      - name: Generate release APK SHA-256 checksum
+        run: (cd app/build/outputs/apk/release && sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256)
       - name: Upload debug APK (development signing only)
         uses: actions/upload-artifact@v4
         with:
@@ -126,6 +128,7 @@ jobs:
           name: company-guard-android-release-apk
           path: |
             android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
           if-no-files-found: error
           retention-days: 14
 
