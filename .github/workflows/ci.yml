@@ -170,8 +170,6 @@ jobs:
           emulator-boot-timeout: 600
       - name: Diagnose
         if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DIAG=""
           for f in $(find android/app/build -name '*.xml' 2>/dev/null); do
@@ -193,30 +191,16 @@ PY
 )"
           done
           if [ -z "$DIAG" ]; then DIAG="No XML found"; fi
-          echo "$DIAG"
-          python3 - "$DIAG" <<'PY'
-import sys, json, os, base64, urllib.request
-body=sys.argv[1]
-token=os.environ.get("GH_TOKEN","")
-print("TOKEN_LEN", len(token), file=sys.stderr)
-content=base64.b64encode(body.encode()).decode()
-sha=None
-req=urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt", headers={"Authorization": f"token {token}", "Accept": "application/vnd.github+json"})
-try:
-    with urllib.request.urlopen(req) as r:
-        sha=json.loads(r.read()).get("sha")
-        print("existing sha", sha, file=sys.stderr)
-except Exception as e:
-    print("get err", e, file=sys.stderr)
-data={"message":"ci diagnostic","content":content}
-if sha: data["sha"]=sha
-req2=urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt", data=json.dumps(data).encode(), headers={"Authorization": f"token {token}", "Accept": "application/vnd.github+json","Content-Type":"application/json"}, method="PUT")
-try:
-    with urllib.request.urlopen(req2) as r:
-        print("written", r.status, file=sys.stderr)
-except Exception as e:
-    print("write err", e, file=sys.stderr)
-PY
+          echo "$DIAG" > ci-diagnostic.txt
+          echo "WROTE_FILE"
+          ls -la ci-diagnostic.txt
+      - name: Upload diagnostic
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-diagnostic-file
+          path: ci-diagnostic.txt
+          if-no-files-found: error
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
