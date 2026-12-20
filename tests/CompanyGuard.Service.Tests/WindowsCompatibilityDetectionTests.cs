@@ -69,12 +69,19 @@ public sealed class WindowsCompatibilityDetectionTests
     }
 
     [Fact]
-    public void BurnBundleBuildScriptEmbedsWindows10Manifest()
+    public void BurnBundleBuildScriptNeverPostProcessesTheBundleWithMtExe()
     {
         var path = Path.Combine(RepoRoot(), "src", "CompanyGuard.Installer", "build.ps1");
         var contents = File.ReadAllText(path);
 
-        Assert.Contains("CompanyGuard.Setup.manifest", contents);
-        Assert.Contains("mt.exe", contents.ToLowerInvariant());
+        // Post-processing the linked Burn bundle with mt.exe rewrites the PE resources and strips
+        // the appended MSI container. The build script must not invoke mt.exe on the bundle.
+        Assert.DoesNotContain("-FilePath 'mt.exe'", contents);
+        Assert.DoesNotContain("-FilePath \"mt.exe\"", contents);
+        Assert.DoesNotContain("& mt.exe", contents);
+
+        // The bundle payload is validated by extracting it with wix burn extract.
+        Assert.Contains("burn", contents);
+        Assert.Contains("extract", contents);
     }
 }
