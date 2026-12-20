@@ -13,8 +13,8 @@ $marker = Join-Path $dataRoot 'burn-smoke-test-preserved.txt'
 
 function Invoke-Burn {
     param([string[]]$Arguments, [string]$LogPath, [string]$Operation)
-    $args = @($Arguments + @('/norestart', '/log', $LogPath))
-    $p = Start-Process -FilePath $bundle -ArgumentList $args -Wait -PassThru
+    $cliArgs = @($Arguments + @('/norestart', '/log', $LogPath))
+    $p = Start-Process -FilePath $bundle -ArgumentList $cliArgs -Wait -PassThru
     if ($p.ExitCode -notin @(0, 3010)) {
         Get-Content $LogPath -Tail 100 -ErrorAction SilentlyContinue
         throw "Burn $Operation failed with exit code $($p.ExitCode)."
@@ -41,7 +41,7 @@ try {
     Set-Content -Path $marker -Value 'preserve across Burn uninstall' -Encoding ascii
 
     # A second install invocation validates Burn maintenance/upgrade handling without changing user data.
-    Invoke-Burn -Arguments @('/install','/quiet') -LogPath $logUpgrade -Operation 'maintenance-upgrade'
+    Invoke-Burn -Arguments @('/install','/quiet') -LogPath $logUpgrade -Operation 'maintenance'
 
     Invoke-Burn -Arguments @('/uninstall','/quiet') -LogPath $logRemove -Operation 'uninstall'
 }
