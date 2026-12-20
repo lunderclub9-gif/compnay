@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -232,17 +232,16 @@ jobs:
                           diag += (fl.text or "")[:3000] + "\n"
           if not diag.strip():
               diag = "No XML found"
-          # Truncate to fit in commit message
-          msg = diag[:6000]
-          with open("diag_msg.txt", "w") as fh:
-              fh.write(msg)
-          print("WROTE", len(msg))
-      - name: Commit diagnostic as message
+          with open("ci-diagnostic.txt", "w") as fh:
+              fh.write(diag)
+          print("WROTE", len(diag))
+      - name: Push diagnostic
         if: always()
         run: |
           git config user.email "ci@example.com"
           git config user.name "ci"
-          git commit --allow-empty -m "$(cat diag_msg.txt)" 2>&1 || echo "commit failed"
+          git add ci-diagnostic.txt
+          git commit -m "ci diagnostic push" 2>&1 || echo "commit failed"
           git push origin HEAD:feature/company-guard-v1-complete 2>&1 || echo "push failed"
       - name: Upload instrumented test reports
         if: always()
