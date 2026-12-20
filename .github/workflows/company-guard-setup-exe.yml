@@ -22,10 +22,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install .NET 10 SDK
+      - name: Install .NET SDKs
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Install WiX 5 CLI
         shell: pwsh
@@ -44,9 +46,10 @@ jobs:
             $all = (Get-Content $log -ErrorAction SilentlyContinue) + (Get-Content $err -ErrorAction SilentlyContinue)
             $relevant = $all | Where-Object { $_ -match 'error|wix|bundle|WIX' } | Select-Object -Last 25
             $tailErr = (Get-Content $err -Tail 10 -ErrorAction SilentlyContinue) -join ' || '
-            $msg = "BUILD FAILED exit=$code RELEVANT=[$($relevant -join ' || ')] STDERR=[$tailErr]"
-            if ($msg.Length -gt 900) { $msg = $msg.Substring(0,900) }
-            Write-Host "::error::$msg"
+            Write-Host '===== build.log (tail) ====='
+            Get-Content $log -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+            Write-Host '===== build.err (tail) ====='
+            Get-Content $err -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
             exit 1
           }
 

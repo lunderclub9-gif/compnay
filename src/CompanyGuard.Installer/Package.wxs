@@ -171,7 +171,7 @@
             manifest is frozen at Windows 8.1) would make the OS-version property and WindowsBuild
             report 9600, so the Burn bundle EXE is the supported entry point.
         -->
-        <Property Id="COMPANYGUARD_WINDOWS_BUILD" Value="[WindowsBuild]" Secure="yes" />
+        <!-- OS detection uses the WindowsBuild property (the real OS build number). It is provided by the launching process's application manifest; msiexec.exe is frozen at Windows 8.1 and reports 9600. -->
 
         <!-- Data is never deleted by the uninstaller. The runbook explains how to remove it. -->
         <Property Id="ARPNOREMOVE" Value="0" />
