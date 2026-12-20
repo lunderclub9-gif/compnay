@@ -54,9 +54,11 @@ C:\ProgramData\CompanyGuard\
   pki\       — TLS certificate and CA (full control for service only)
 ```
 
-The data root ACL is created and protected by the MSI. The service preserves it unchanged and hardens only the subdirectories it creates at runtime. Every subdirectory keeps SYSTEM and Administrators full control, and grants the service account only the rights it needs (full control for `secrets` and `pki`, modify for the others). Users, Everyone and Authenticated Users receive no access.
+The data root ACL is created and protected by the MSI. The service keeps it unchanged when it is compliant. If a legacy installation left `BUILTIN\Users` access on the root, the service repairs the root to the same protected policy (SYSTEM, Administrators and the service SID, full control). The repair never deletes, resets or overwrites company data. At runtime the service hardens only the subdirectories it creates. Every subdirectory keeps SYSTEM and Administrators full control, and grants the service account only the rights it needs (full control for `secrets` and `pki`, modify for the others). Users, Everyone and Authenticated Users receive no access.
 
-Each `icacls` invocation captures the directory, exit code, standard output, standard error and timeout state. A timeout kills the child process. Startup diagnostics log these fields without any secret.
+All grants use stable Windows SIDs (`*S-1-5-18`, `*S-1-5-32-544`, `*S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045`). Localized names such as `BUILTIN\Administrators` fail with error 1332 on French Windows, so they are never passed to `icacls`.
+
+Each `icacls` invocation captures the exact command line, directory, exit code, standard output, standard error and timeout state. A timeout kills the child process. Startup diagnostics log these fields without any secret.
 
 ## 6. Startup and recovery
 

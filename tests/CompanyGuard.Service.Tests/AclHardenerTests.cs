@@ -46,6 +46,9 @@ public sealed class AclHardenerTests
         Assert.Contains("*S-1-5-32-544:(OI)(CI)F", arguments);
         Assert.Contains($"*{AclHardener.ServiceAccountSid}:(OI)(CI)F", arguments);
         Assert.Contains("/inheritance:r", arguments);
+        Assert.Equal(
+            "S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045",
+            AclHardener.ServiceAccountSid);
 
         // No localized account or group name may ever be passed to icacls.
         Assert.DoesNotContain(arguments, argument => argument.Contains("BUILTIN", StringComparison.OrdinalIgnoreCase));
@@ -77,10 +80,11 @@ public sealed class AclHardenerTests
     }
 
     [Fact]
-    public void DescribeCapturesDirectoryExitCodeStreamsAndTimeout()
+    public void DescribeCapturesCommandDirectoryExitCodeStreamsAndTimeout()
     {
         var result = new AclOperationResult(
             @"C:\ProgramData\CompanyGuard\db",
+            "icacls C:\\ProgramData\\CompanyGuard\\db /inheritance:r",
             5,
             "processed 1 file",
             "Access is denied.",
@@ -90,6 +94,8 @@ public sealed class AclHardenerTests
         var text = result.Describe();
 
         Assert.Contains("db", text);
+        Assert.Contains("icacls", text);
+        Assert.Contains("/inheritance:r", text);
         Assert.Contains("exitCode=5", text);
         Assert.Contains("timedOut=True", text);
         Assert.Contains("processed 1 file", text);
@@ -103,11 +109,16 @@ public sealed class AclHardenerTests
         var paths = new GuardPaths(directory.Combine("CompanyGuard"));
         paths.EnsureCreated();
 
-        ProtectRootLikeInstaller(paths.Root);
+        // On a host without the service installed, the virtual service SID has no account
+        // mapping, so this isolated check grants the current user's resolvable SID instead. The
+        // production caller always uses AclHardener.ServiceAccountSid, and the Windows installer
+        // smoke test exercises the real NT SERVICE\CompanyGuardService identity.
+        var testServiceSid = CurrentUserSid();
+        ProtectRootLikeInstaller(paths.Root, testServiceSid);
         var rootBefore = Sddl(paths.Root);
 
         var results = new List<AclOperationResult>();
-        var hardened = AclHardener.Harden(paths, results.Add);
+        var hardened = AclHardener.Harden(paths, results.Add, testServiceSid);
 
         Assert.True(hardened, string.Join(Environment.NewLine, results.Select(result => result.Describe())));
         Assert.NotEmpty(results);
@@ -133,7 +144,7 @@ public sealed class AclHardenerTests
             AssertHasRule(rules, AclHardener.LocalAdministratorsSid, FileSystemRights.FullControl);
 
             var expected = rights == "F" ? FileSystemRights.FullControl : FileSystemRights.Modify;
-            var serviceRule = AssertHasRule(rules, AclHardener.ServiceAccountSid, expected);
+            var serviceRule = AssertHasRule(rules, testServiceSid, expected);
             Assert.True(
                 serviceRule.InheritanceFlags.HasFlag(InheritanceFlags.ContainerInherit)
                 && serviceRule.InheritanceFlags.HasFlag(InheritanceFlags.ObjectInherit),
@@ -147,37 +158,86 @@ public sealed class AclHardenerTests
         using var directory = new TempDirectory();
         var paths = new GuardPaths(directory.Combine("CompanyGuard"));
         paths.EnsureCreated();
-        ProtectRootLikeInstaller(paths.Root);
+        var testServiceSid = CurrentUserSid();
+        ProtectRootLikeInstaller(paths.Root, testServiceSid);
         var rootBefore = Sddl(paths.Root);
 
         Directory.Delete(paths.SecretDirectory, recursive: true);
 
         var results = new List<AclOperationResult>();
-        AclHardener.Harden(paths, results.Add);
+        AclHardener.Harden(paths, results.Add, testServiceSid);
 
         // A not-yet-created directory is skipped, and the root ACL is still untouched.
         Assert.DoesNotContain(results, result => result.Directory == paths.SecretDirectory);
         Assert.Equal(rootBefore, Sddl(paths.Root));
     }
 
-    private static void ProtectRootLikeInstaller(string root)
+    [WindowsOnlyFact]
+    public void HardenRepairsRootAclThatStillGrantsUsersModifyWithoutTouchingData()
+    {
+        using var directory = new TempDirectory();
+        var paths = new GuardPaths(directory.Combine("CompanyGuard"));
+        paths.EnsureCreated();
+        var testServiceSid = CurrentUserSid();
+
+        // Simulate a legacy root ACL where ordinary Users kept Modify access.
+        var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+        var legacy = new DirectorySecurity();
+        legacy.SetAccessRuleProtection(isProtected: false, preserveInheritance: false);
+        AddRule(legacy, AclHardener.LocalSystemSid, FileSystemRights.FullControl, inherit);
+        AddRule(legacy, AclHardener.LocalAdministratorsSid, FileSystemRights.FullControl, inherit);
+        AddRule(legacy, testServiceSid, FileSystemRights.FullControl, inherit);
+        AddRule(legacy, UsersSid, FileSystemRights.Modify, inherit);
+        new DirectoryInfo(paths.Root).SetAccessControl(legacy);
+
+        var companyData = Path.Combine(paths.DatabaseDirectory, "company-data.marker");
+        File.WriteAllText(companyData, "keep this company data");
+
+        var results = new List<AclOperationResult>();
+        var hardened = AclHardener.Harden(paths, results.Add, testServiceSid);
+
+        Assert.True(hardened, string.Join(Environment.NewLine, results.Select(result => result.Describe())));
+
+        var rootSecurity = new DirectoryInfo(paths.Root).GetAccessControl();
+        Assert.True(rootSecurity.AreAccessRulesProtected, "Root ACL must become protected.");
+        var rootRules = rootSecurity.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .ToList();
+        Assert.DoesNotContain(rootRules, rule => Sid(rule) is UsersSid or EveryoneSid or AuthenticatedUsersSid);
+        AssertHasRule(rootRules, AclHardener.LocalSystemSid, FileSystemRights.FullControl);
+        AssertHasRule(rootRules, AclHardener.LocalAdministratorsSid, FileSystemRights.FullControl);
+        AssertHasRule(rootRules, testServiceSid, FileSystemRights.FullControl);
+
+        // Company data is never deleted or overwritten by the ACL repair.
+        Assert.Equal("keep this company data", File.ReadAllText(companyData));
+    }
+
+    private static void ProtectRootLikeInstaller(string root, string serviceSid)
     {
         var inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        Add(security, AclHardener.LocalSystemSid, inherit);
-        Add(security, AclHardener.LocalAdministratorsSid, inherit);
-        Add(security, AclHardener.ServiceAccountSid, inherit);
+        AddRule(security, AclHardener.LocalSystemSid, FileSystemRights.FullControl, inherit);
+        AddRule(security, AclHardener.LocalAdministratorsSid, FileSystemRights.FullControl, inherit);
+        AddRule(security, serviceSid, FileSystemRights.FullControl, inherit);
         new DirectoryInfo(root).SetAccessControl(security);
-
-        static void Add(DirectorySecurity target, string sid, InheritanceFlags flags) =>
-            target.AddAccessRule(new FileSystemAccessRule(
-                new SecurityIdentifier(sid),
-                FileSystemRights.FullControl,
-                flags,
-                PropagationFlags.None,
-                AccessControlType.Allow));
     }
+
+    private static void AddRule(
+        DirectorySecurity target,
+        string sid,
+        FileSystemRights rights,
+        InheritanceFlags flags) =>
+        target.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(sid),
+            rights,
+            flags,
+            PropagationFlags.None,
+            AccessControlType.Allow));
+
+    private static string CurrentUserSid() =>
+        WindowsIdentity.GetCurrent().User?.Value
+        ?? throw new InvalidOperationException("The Windows test host has no current user SID.");
 
     private static string Sddl(string path) =>
         new DirectoryInfo(path).GetAccessControl().GetSecurityDescriptorSddlForm(AccessControlSections.Access);
