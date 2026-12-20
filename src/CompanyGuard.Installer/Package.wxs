@@ -141,8 +141,9 @@
             Directory ACLs. The program files stay read-only for the service and for users; the
             data root is writable for the service account and administrators only, and is marked
             Permanent so an uninstall keeps every company document.
-            The service itself narrows the sub-directories (db, config, logs, blobs, backups,
-            secrets, pki) at first start through AclHardener.
+            This root ACL is protected and owned by the installer. The service must preserve it
+            unchanged. At first start AclHardener only narrows the service-created sub-directories
+            (db, config, logs, blobs, backups, secrets, pki), using stable Windows SIDs.
         -->
         <ComponentGroup Id="Acls">
             <Component Id="InstallFolderAcl" Directory="INSTALLFOLDER" Guid="*">

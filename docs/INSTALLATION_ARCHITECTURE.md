@@ -7,7 +7,7 @@ COMPANY GUARD uses a **WiX 5 MSI package** with a **virtual service account** (`
 - The service identity is a virtual service account: it exists only while the service is installed, has no password, cannot log on interactively, and holds no privilege beyond the ACLs granted.
 - The MSI handles install, upgrade, and uninstall with proper component reference counting.
 - The data directory (`C:\ProgramData\CompanyGuard`) is marked `Permanent="yes"` so uninstall keeps company data.
-- The installer grants `SYSTEM` and `Administrators` full control on the data root; the service narrows subdirectories to its own account at first start via `AclHardener`.
+- The installer grants `SYSTEM`, `Administrators` and the virtual service SID full control on the data root with a protected ACL. The service must not rewrite this root ACL. At first start, `AclHardener` narrows only the service-created subdirectories, using stable SIDs (`S-1-5-18`, `S-1-5-32-544`, `S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045`) so the result is the same on every Windows display language.
 - The WiX `ServiceInstall` element registers the service with `Start="auto"` (automatic start) and `ErrorControl="normal"`.
 - The `ServiceControl` element starts the service on install and stops it on uninstall/upgrade.
 - A firewall rule opens TCP 7443 on the local subnet only (for paired phones); it is removed on uninstall.
@@ -24,7 +24,7 @@ COMPANY GUARD uses a **WiX 5 MSI package** with a **virtual service account** (`
 ## 3. Service identity and security
 
 - Service account: `NT SERVICE\CompanyGuardService` (virtual service account, not LocalSystem).
-- `AclHardener.CurrentAccountName()` returns the current process identity. When the service runs as the virtual account, this returns `NT SERVICE\CompanyGuardService`, and ACLs are applied correctly.
+- `AclHardener.CurrentAccountName()` returns the current process identity. When the service runs as the virtual account, this returns `NT SERVICE\CompanyGuardService`. Grants never depend on this localized name: `icacls` receives stable `*SID` arguments.
 - DPAPI is used for key protection (machine scope). On non-Windows (development), a file-based protector is available only with `COMPANYGUARD_ENVIRONMENT=Development` and `COMPANYGUARD_ALLOW_FILE_KEY_PROTECTOR=1`.
 - Named pipe for notifications uses SID-only policy; fails closed without `COMPANYGUARD_NOTIFIER_USER_SID`.
 - TLS: private CA generated at first start, certificate pinned by the desktop and Android clients.
@@ -53,6 +53,10 @@ C:\ProgramData\CompanyGuard\
   secrets\   — DEK and CA private key (full control for service only)
   pki\       — TLS certificate and CA (full control for service only)
 ```
+
+The data root ACL is created and protected by the MSI. The service preserves it unchanged and hardens only the subdirectories it creates at runtime. Every subdirectory keeps SYSTEM and Administrators full control, and grants the service account only the rights it needs (full control for `secrets` and `pki`, modify for the others). Users, Everyone and Authenticated Users receive no access.
+
+Each `icacls` invocation captures the directory, exit code, standard output, standard error and timeout state. A timeout kills the child process. Startup diagnostics log these fields without any secret.
 
 ## 6. Startup and recovery
 

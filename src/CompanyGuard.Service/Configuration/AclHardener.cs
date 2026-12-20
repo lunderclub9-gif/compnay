@@ -1,61 +1,155 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Principal;
 
 namespace CompanyGuard.Service.Configuration;
 
 /// <summary>
-/// Restricts the data directories to the service account and local administrators (V1.2 §5.3).
-/// Uses <c>icacls</c> with fixed arguments so the operation is reviewable and needs no extra package.
+/// Captures the full result of one <c>icacls</c> invocation for startup diagnostics.
 /// </summary>
-public static class AclHardener
+public sealed record AclOperationResult(
+    string Directory,
+    int? ExitCode,
+    string StandardOutput,
+    string StandardError,
+    bool TimedOut,
+    bool Succeeded)
 {
     /// <summary>
-    /// Applies inheritance removal, then grants full control to the service account and to
-    /// local administrators only. Returns <c>false</c> when the host cannot apply ACLs.
+    /// One-line diagnostic that names the directory, the exit code, the timeout state and both
+    /// captured streams. It never contains secrets.
     /// </summary>
-    public static bool Harden(GuardPaths paths, string serviceAccount)
+    public string Describe()
+    {
+        var exitCode = ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "(none)";
+        return $"icacls \"{Directory}\": exitCode={exitCode}; timedOut={TimedOut}; " +
+               $"stdout=\"{Compact(StandardOutput)}\"; stderr=\"{Compact(StandardError)}\"";
+    }
+
+    private static string Compact(string value) =>
+        value.Replace("\r", " ").Replace("\n", " ").Trim();
+}
+
+/// <summary>
+/// Hardens the runtime data directories (V1.2 §5.3) with fixed, locale-independent arguments.
+/// </summary>
+/// <remarks>
+/// The installer owns the data root (<c>C:\ProgramData\CompanyGuard</c>) and protects it with an
+/// explicit ACL that grants SYSTEM, local Administrators and the virtual service SID. The service
+/// must never rewrite that root ACL: doing so fights the installer, and a localized group name such
+/// as <c>BUILTIN\Administrators</c> does not resolve on every Windows language.
+/// <para>
+/// The service only hardens the subdirectories it creates at runtime. Grants use stable Windows
+/// SIDs, so the result is the same on French, English or any other Windows installation.
+/// </para>
+/// </remarks>
+public static class AclHardener
+{
+    /// <summary>NT SERVICE\CompanyGuardService. Stable well-known SID of the virtual service account.</summary>
+    public const string ServiceAccountSid = "S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045";
+
+    /// <summary>BUILTIN\Administrators. Stable SID, independent of the Windows display language.</summary>
+    public const string LocalAdministratorsSid = "S-1-5-32-544";
+
+    /// <summary>NT AUTHORITY\SYSTEM. Stable SID.</summary>
+    public const string LocalSystemSid = "S-1-5-18";
+
+    /// <summary>
+    /// The service-created subdirectories to harden and the access right the service account needs.
+    /// The data root is deliberately absent: it stays exactly as the installer created it.
+    /// Protected key material (secrets, pki) gets full control; other directories get modify.
+    /// </summary>
+    public static IReadOnlyList<(string Directory, string Rights)> HardenedDirectories(GuardPaths paths)
     {
         ArgumentNullException.ThrowIfNull(paths);
-        ArgumentException.ThrowIfNullOrWhiteSpace(serviceAccount);
+
+        return new (string Directory, string Rights)[]
+        {
+            (paths.DatabaseDirectory, "M"),
+            (paths.ConfigDirectory, "M"),
+            (paths.LogDirectory, "M"),
+            (paths.BlobDirectory, "M"),
+            (paths.BackupDirectory, "M"),
+            (paths.SecondaryBackupDirectory, "M"),
+            (paths.SecretDirectory, "F"),
+            (paths.PkiDirectory, "F"),
+        };
+    }
+
+    /// <summary>
+    /// Builds the fixed <c>icacls</c> argument list for one directory. Grants use <c>*SID</c>
+    /// syntax so no localized account or group name is ever parsed.
+    /// </summary>
+    public static IReadOnlyList<string> BuildIcaclsArguments(string directory, string serviceRights)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(serviceRights);
+
+        return new[]
+        {
+            directory,
+            "/inheritance:r",
+            "/grant:r", $"*{LocalSystemSid}:(OI)(CI)F",
+            "/grant:r", $"*{LocalAdministratorsSid}:(OI)(CI)F",
+            "/grant:r", $"*{ServiceAccountSid}:(OI)(CI){serviceRights}",
+        };
+    }
+
+    /// <summary>
+    /// Applies inheritance removal and least-privilege grants to the service-created
+    /// subdirectories only. The installer-owned root ACL is preserved untouched.
+    /// Returns <c>false</c> when the host cannot apply ACLs or any directory hardening fails.
+    /// </summary>
+    /// <param name="paths">The data paths.</param>
+    /// <param name="onResult">
+    /// Optional callback that receives every <c>icacls</c> result, so callers can log the exact
+    /// directory, exit code, standard output, standard error and timeout state.
+    /// </param>
+    public static bool Harden(GuardPaths paths, Action<AclOperationResult>? onResult = null)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
 
         if (!OperatingSystem.IsWindows())
         {
             return false;
         }
 
-        // The service account owns every directory it needs, and nothing more. Protected key
-        // material gets full control because the DEK and the CA private key live there; the other
-        // directories only need modify. Local administrators keep full control for maintenance and
-        // recovery. No other identity keeps access, because inherited permissions are removed first.
-        var directories = new (string Path, string Rights)[]
+        // The root must already exist and be usable: the installer created it and granted the
+        // service account full access. A missing root means the service cannot use its data.
+        if (!Directory.Exists(paths.Root))
         {
-            (paths.Root, "M"),
-            (paths.DatabaseDirectory, "M"),
-            (paths.ConfigDirectory, "M"),
-            (paths.LogDirectory, "M"),
-            (paths.BlobDirectory, "M"),
-            (paths.BackupDirectory, "M"),
-            (paths.SecretDirectory, "F"),
-            (paths.PkiDirectory, "F"),
-        };
+            onResult?.Invoke(new AclOperationResult(
+                paths.Root,
+                null,
+                string.Empty,
+                "The installer-owned data root does not exist.",
+                false,
+                false));
+            return false;
+        }
 
-        foreach (var (directory, rights) in directories)
+        var timeout = TimeSpan.FromSeconds(30);
+        var allSucceeded = true;
+
+        foreach (var (directory, rights) in HardenedDirectories(paths))
         {
             if (!Directory.Exists(directory))
             {
+                // The directory will be created later under the root, whose ACL already grants
+                // the service account access, so there is nothing to harden yet.
                 continue;
             }
 
-            if (!RunIcacls(directory, serviceAccount, rights))
-            {
-                return false;
-            }
+            var result = RunIcacls(directory, rights, timeout);
+            onResult?.Invoke(result);
+            allSucceeded &= result.Succeeded;
         }
 
-        return true;
+        return allSucceeded;
     }
 
-    /// <summary>The account the service runs as, for example <c>NT AUTHORITY\LocalService</c>.</summary>
+    /// <summary>The current process identity, for example <c>NT SERVICE\CompanyGuardService</c>.</summary>
     public static string CurrentAccountName()
     {
         if (!OperatingSystem.IsWindows())
@@ -67,17 +161,8 @@ public static class AclHardener
         return identity.Name;
     }
 
-    private static bool RunIcacls(string directory, string serviceAccount, string serviceRights)
+    private static AclOperationResult RunIcacls(string directory, string serviceRights, TimeSpan timeout)
     {
-        var arguments = new List<string>
-        {
-            directory,
-            "/inheritance:r",
-            "/grant:r",
-            $"{serviceAccount}:(OI)(CI){serviceRights}",
-            "/grant:r",
-            "BUILTIN\\Administrators:(OI)(CI)F",
-        };
         var startInfo = new ProcessStartInfo("icacls")
         {
             RedirectStandardOutput = true,
@@ -85,25 +170,83 @@ public static class AclHardener
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (var argument in arguments)
+        foreach (var argument in BuildIcaclsArguments(directory, serviceRights))
         {
             startInfo.ArgumentList.Add(argument);
         }
 
+        Process? process = null;
         try
         {
-            using var process = Process.Start(startInfo);
+            process = Process.Start(startInfo);
             if (process is null)
             {
-                return false;
+                return new AclOperationResult(
+                    directory, null, string.Empty, "icacls could not be started.", false, false);
             }
 
-            process.WaitForExit(TimeSpan.FromSeconds(30));
-            return process.HasExited && process.ExitCode == 0;
+            // Drain both pipes concurrently. Reading only after WaitForExit can deadlock when a
+            // child process fills the pipe buffer and blocks waiting for the parent to read.
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+
+            if (!process.WaitForExit((int)timeout.TotalMilliseconds))
+            {
+                KillProcessTree(process);
+                return new AclOperationResult(
+                    directory,
+                    null,
+                    ReadAvailable(stdoutTask),
+                    ReadAvailable(stderrTask),
+                    true,
+                    false);
+            }
+
+            var stdout = ReadAvailable(stdoutTask);
+            var stderr = ReadAvailable(stderrTask);
+            return new AclOperationResult(
+                directory,
+                process.ExitCode,
+                stdout,
+                stderr,
+                false,
+                process.ExitCode == 0);
         }
-        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
         {
-            return false;
+            return new AclOperationResult(directory, null, string.Empty, exception.Message, false, false);
+        }
+        finally
+        {
+            process?.Dispose();
+        }
+    }
+
+    private static void KillProcessTree(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            // The process already exited or cannot be terminated. The timeout result is still reported.
+        }
+    }
+
+    private static string ReadAvailable(Task<string> task)
+    {
+        try
+        {
+            return task.Wait(TimeSpan.FromSeconds(5)) ? task.GetAwaiter().GetResult() : string.Empty;
+        }
+        catch (AggregateException)
+        {
+            return string.Empty;
         }
     }
 }

@@ -27,8 +27,11 @@ try {
     $service = Get-Service -Name 'CompanyGuardService' -ErrorAction Stop
     if ($service.Status -ne 'Running') {
         Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
-        $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
     }
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+
+    $rootAcl = Get-Acl -LiteralPath $dataRoot
+    if (-not $rootAcl.AreAccessRulesProtected) { throw 'Data root ACL must stay protected by the installer.' }
 
     $programFiles = [Environment]::GetFolderPath('ProgramFiles')
     $desktopExe = Join-Path $programFiles 'COMPANY GUARD/Desktop/CompanyGuard.Desktop.exe'
@@ -42,6 +45,13 @@ try {
 
     # A second install invocation validates Burn maintenance/upgrade handling without changing user data.
     Invoke-Burn -Arguments @('/install','/quiet') -LogPath $logUpgrade -Operation 'maintenance'
+    $service.Refresh()
+    if ($service.Status -ne 'Running') {
+        $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    }
+    $healthAfterUpgrade = Invoke-RestMethod -Uri 'https://localhost:7443/api/v1/health' -SkipCertificateCheck -TimeoutSec 15
+    if ($healthAfterUpgrade.Status -ne 'ok') { throw 'Service health endpoint did not return ok after maintenance install.' }
+    if (-not (Test-Path $marker)) { throw 'Persistent CompanyGuard data was removed during maintenance install.' }
 
     Invoke-Burn -Arguments @('/uninstall','/quiet') -LogPath $logRemove -Operation 'uninstall'
 }
