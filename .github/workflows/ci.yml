@@ -200,25 +200,12 @@ PY
             done
           fi
           echo "$DIAG"
-          # Post as a commit comment so it is publicly readable.
-          python3 - "$DIAG" "$GITHUB_SHA" <<'PY'
-import sys, json, os, urllib.request
-body=sys.argv[1]
-sha=sys.argv[2]
-token=os.environ.get("GITHUB_TOKEN","")
-data=json.dumps({"body": "CI diagnostic:\n``\n"+body[:6000]+"\n```"}).encode()
-req=urllib.request.Request(
-    f"https://api.github.com/repos/lunderclub9-gif/compnay/commits/{sha}/comments",
-    data=data, method="POST")
-req.add_header("Authorization", f"token {token}")
-req.add_header("Accept", "application/vnd.github+json")
-req.add_header("Content-Type", "application/json")
-try:
-    with urllib.request.urlopen(req) as r:
-        print("comment posted", r.status)
-except Exception as e:
-    print("comment post failed:", e)
-PY
+          echo "$DIAG" > ci-diagnostic.txt
+          git config user.email "ci@freebuff.com"
+          git config user.name "Freebuff CI"
+          git add ci-diagnostic.txt
+          git commit -m "ci: diagnostic [skip ci]" || true
+          git push || true
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
