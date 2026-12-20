@@ -294,6 +294,8 @@ jobs:
           cp docs/TEST_REPORT.md flat/ 2>/dev/null || true
           cp docs/USER_GUIDE_FR.md flat/ 2>/dev/null || true
           cp docs/BACKUP_AND_RECOVERY.md flat/ 2>/dev/null || true
+          cp docs/ANDROID_DEVICE_VERIFICATION.md flat/ 2>/dev/null || true
+          cp docs/PERFORMANCE_LOW_END.md flat/ 2>/dev/null || true
           rm -rf release-assets
           mv flat release-assets
           ls -la release-assets

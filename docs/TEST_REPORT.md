@@ -88,11 +88,19 @@ The Android job in `ci.yml` builds the debug APK (`assembleDebug`) and runs unit
 | Release APK (`app-release-unsigned.apk`) produced | PASSED in CI |
 | Login, pairing, sync, offline, notifications on a physical device | NOT RUN (requires physical Android device) |
 
+## Verification levels used in this report
+
+- **Automated (CI):** run by GitHub Actions on `windows-latest` / `ubuntu-latest` / emulator.
+- **Local (this sandbox):** run with .NET 10.0.405 SDK installed on 2026-12-20.
+- **Manual script:** a reproducible PowerShell procedure the owner runs on a real host (`scripts/windows-acceptance-test.ps1`). NOT yet executed.
+- **Physical device:** requires real hardware. Marked NOT RUN until an owner provides results.
+
 ## Summary
 
-- Cross-platform code builds and all non-Windows tests pass (137 passed, 0 failed, 6 skipped).
+- Cross-platform code builds and all non-Windows tests pass (137 passed, 0 failed, 6 skipped) — verified locally on 2026-12-20.
 - Windows installer: MSI build, Burn bundle EXE build, and MSI smoke test all PASSED in CI on `windows-latest`. Service runs under `NT SERVICE\CompanyGuardService`, not LocalSystem. Data is preserved across uninstall.
 - Android: unit tests and instrumented tests PASSED in CI on an API 34 emulator. Debug APK and release APK produced.
 - A GitHub prerelease `v1.0.0-preview.3` was created with the installer EXE, MSI, debug APK, SHA-256 checksums, and documentation.
-- Items not run: service restart/reboot/upgrade on a real Windows 11 machine, physical Android device verification, production code signing (owner's offline key).
+- Items NOT run: service restart/reboot/upgrade on a real Windows 11 machine, physical Android device verification, production code signing (owner's offline key), performance measurement on Intel N100.
 - No test results are fabricated. All untested items are marked NOT RUN.
+- Manual procedures provided: `scripts/windows-acceptance-test.ps1`, `docs/ANDROID_DEVICE_VERIFICATION.md`, `docs/PERFORMANCE_LOW_END.md`.
