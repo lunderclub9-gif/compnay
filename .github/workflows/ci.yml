@@ -164,8 +164,14 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
-          headless: true
+          script: |
+            cd android
+            ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace 2>&1 | tee /tmp/gradle.log
+            code=${PIPESTATUS[0]}
+            if [ $code -ne 0 ]; then
+              echo "::error::$(tail -n 50 /tmp/gradle.log | tr '\n' ' ' | head -c 1800)"
+            fi
+            exit $code
           disable-animations: true
           emulator-boot-timeout: 600
       - name: Upload instrumented test reports
