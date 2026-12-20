@@ -60,7 +60,7 @@ public static class Permissions
         UserRead, UserManage, RoleManage,
         DeviceRead, DevicePairOwn, DevicePairOther, DeviceRevoke,
         BackupRun, BackupRead, BackupRestore, AuditRead, SettingsWrite, SecurityManage,
-        EmployeeRead, EmployeeManage,
+        EmployeeRead, EmployeeManage, EmployeeList, EmployeeSearch, EmployeeDeactivate, EmployeeReactivate,
     ];
 
     /// <summary>Employee permissions, for use by role catalogs and administration helpers.</summary>

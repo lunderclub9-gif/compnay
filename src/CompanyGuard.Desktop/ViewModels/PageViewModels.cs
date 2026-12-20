@@ -57,7 +57,7 @@ public partial class DashboardViewModel : ObservableObject
             TasksCount = (await _api.ListTasksAsync()).Count;
             ContractsCount = (await _api.ListContractsAsync()).Count;
             DocumentsCount = (await _api.ListDocumentsAsync()).Count;
-            AssetsCount = (await _api.ListAssetsAsync()).Count;
+            AssetsCount = (await _api.ListVehiclesAsync()).Count;
             RemindersCount = (await _api.ListRemindersAsync()).Count;
             BackupsCount = (await _api.ListBackupsAsync()).Count;
             Status = "Tableau de bord";
@@ -917,138 +917,6 @@ public partial class DocumentsViewModel : ObservableObject
     });
 
     public DocumentsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
-    {
-        _api = api;
-        _sync = sync;
-    }
-}
-
-public partial class AssetsViewModel : ObservableObject
-{
-    private readonly CompanyGuardApiClient _api;
-    private readonly CompanyGuard.OfflineSync.OfflineSyncService? _sync;
-    public ObservableCollection<AssetDto> Assets { get; } = new();
-    [ObservableProperty] private AssetDto? _selectedAsset;
-    [ObservableProperty] private string _name = string.Empty;
-    [ObservableProperty] private string _description = string.Empty;
-    [ObservableProperty] private string _assetType = string.Empty;
-    [ObservableProperty] private string _identifier = string.Empty;
-    [ObservableProperty] private string _purchaseDate = string.Empty;
-    [ObservableProperty] private string _registrationInfo = string.Empty;
-    [ObservableProperty] private string _responsibleUserId = string.Empty;
-    [ObservableProperty] private string _status = "active";
-    [ObservableProperty] private string _statusMessage = string.Empty;
-    [ObservableProperty] private bool _isBusy;
-
-    partial void OnSelectedAssetChanged(AssetDto? value)
-    {
-        if (value is null) return;
-        Name = value.Name;
-        Description = value.Description ?? string.Empty;
-        AssetType = value.AssetType;
-        Identifier = value.Identifier ?? string.Empty;
-        PurchaseDate = value.PurchaseDateUtc?.ToString("O") ?? string.Empty;
-        RegistrationInfo = value.RegistrationInfo ?? string.Empty;
-        ResponsibleUserId = value.ResponsibleUserId ?? string.Empty;
-        Status = value.Status;
-    }
-
-    [RelayCommand]
-    private async Task LoadAsync()
-    {
-        IsBusy = true; StatusMessage = string.Empty;
-        try { Assets.Clear(); foreach (var a in await _api.ListAssetsAsync()) Assets.Add(a); }
-        catch (Exception ex) { StatusMessage = $"Chargement impossible : {ex.Message}"; }
-        finally { IsBusy = false; }
-    }
-
-    [RelayCommand]
-    private async Task CreateAsync()
-    {
-                if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
-        DateTimeOffset? purchase = null;
-        if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
-        IsBusy = true; StatusMessage = string.Empty;
-        try
-        {
-            var created = await _api.CreateAssetAsync(new AssetCreateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId));
-            if (created is null) { StatusMessage = "Création refusée par le service."; return; }
-            await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == created.Id); StatusMessage = "Bien créé.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "create", CompanyGuard.OfflineSync.SyncOutbox.NewEntityId(), BuildPayload(purchase, null), 0)
-                ? OfflineQueueHelper.QueuedMessage
-                : $"Création impossible : {ex.Message}";
-        }
-        finally { IsBusy = false; }
-    }
-
-    [RelayCommand]
-    private async Task UpdateAsync()
-    {
-        var selected = SelectedAsset;
-        if (selected is null) { StatusMessage = "Sélectionnez un bien."; return; }
-        if (string.IsNullOrWhiteSpace(Name) || string.IsNullOrWhiteSpace(AssetType)) { StatusMessage = "Nom et type sont obligatoires."; return; }
-        DateTimeOffset? purchase = null;
-        if (!string.IsNullOrWhiteSpace(PurchaseDate)) { if (!DateTimeOffset.TryParse(PurchaseDate, out var d)) { StatusMessage = "Date d'achat invalide."; return; } purchase = d; }
-        var st = string.IsNullOrWhiteSpace(Status) ? selected.Status : Status;
-        IsBusy = true; StatusMessage = string.Empty;
-        try
-        {
-            var updated = await _api.UpdateAssetAsync(selected.Id, new AssetUpdateRequest(Name, string.IsNullOrWhiteSpace(Description) ? null : Description, AssetType, string.IsNullOrWhiteSpace(Identifier) ? null : Identifier, purchase, string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo, string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId, st));
-            if (updated is null) { StatusMessage = "Mise à jour refusée par le service."; return; }
-            await LoadAsync(); SelectedAsset = Assets.FirstOrDefault(a => a.Id == updated.Id); StatusMessage = "Bien mis à jour.";
-        }
-        catch (Exception ex)
-        {
-            StatusMessage = await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "update", selected.Id, BuildPayload(purchase, st), selected.Revision)
-                ? OfflineQueueHelper.QueuedMessage
-                : $"Mise à jour impossible : {ex.Message}";
-        }
-        finally { IsBusy = false; }
-    }
-
-    [RelayCommand]
-    private async Task DeleteAsync()
-    {
-        var selected = SelectedAsset;
-        if (selected is null) { StatusMessage = "Sélectionnez un bien."; return; }
-        IsBusy = true; StatusMessage = string.Empty;
-        try
-        {
-            if (!await _api.DeleteAssetAsync(selected.Id)) { StatusMessage = "Suppression refusée par le service."; return; }
-            SelectedAsset = null; Name = Description = AssetType = Identifier = PurchaseDate = RegistrationInfo = ResponsibleUserId = Status = string.Empty;
-            await LoadAsync(); StatusMessage = "Bien supprimé.";
-        }
-        catch (Exception ex)
-        {
-            if (await OfflineQueueHelper.TryQueueAsync(_sync, "asset", "delete", selected.Id, null, selected.Revision))
-            {
-                SelectedAsset = null; Name = Description = AssetType = Identifier = PurchaseDate = RegistrationInfo = ResponsibleUserId = Status = string.Empty;
-                StatusMessage = OfflineQueueHelper.QueuedMessage;
-            }
-            else
-            {
-                StatusMessage = $"Suppression impossible : {ex.Message}";
-            }
-        }
-        finally { IsBusy = false; }
-    }
-
-    private string BuildPayload(DateTimeOffset? purchase, string? status) => OfflineQueueHelper.Serialize(new
-    {
-        name = Name,
-        description = string.IsNullOrWhiteSpace(Description) ? null : Description,
-        assetType = AssetType,
-        identifier = string.IsNullOrWhiteSpace(Identifier) ? null : Identifier,
-        purchaseDateUtc = purchase?.ToString("O"),
-        registrationInfo = string.IsNullOrWhiteSpace(RegistrationInfo) ? null : RegistrationInfo,
-        responsibleUserId = string.IsNullOrWhiteSpace(ResponsibleUserId) ? null : ResponsibleUserId,
-        status = status ?? "active",
-    });
-
-    public AssetsViewModel(CompanyGuardApiClient api, CompanyGuard.OfflineSync.OfflineSyncService? sync = null)
     {
         _api = api;
         _sync = sync;

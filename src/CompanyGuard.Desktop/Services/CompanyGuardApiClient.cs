@@ -246,14 +246,6 @@ public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
         return await resp.Content.ReadFromJsonAsync<List<VehicleDto>>(ct) ?? new List<VehicleDto>();
     }
 
-    public async Task<IReadOnlyList<MaintenanceDto>> ListVehicleMaintenanceAsync(string vehicleId, CancellationToken ct = default)
-    {
-        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Vehicles.Maintenance(vehicleId));
-        AddAuth(req);
-        var resp = await _http.SendAsync(req, ct);
-        if (!resp.IsSuccessStatusCode) return Array.Empty<MaintenanceDto>();
-        return await resp.Content.ReadFromJsonAsync<List<MaintenanceDto>>(ct) ?? new List<MaintenanceDto>();
-    }
 
     public async Task<VehicleDto?> CreateVehicleAsync(VehicleCreateRequest request, CancellationToken ct = default)
     {
