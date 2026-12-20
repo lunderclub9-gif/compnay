@@ -71,14 +71,37 @@ try {
     # Without it Windows reports VersionNT 603 / build 9600 (Windows 8.1) to the installer,
     # which breaks OS detection for everything launched from the bundle.
     # The lookup is bounded (max depth 3) so it can never hang the build on a large SDK tree.
+    function Test-MtRunnable {
+        param([string]$Path)
+        try {
+            $p = Start-Process -FilePath $Path -ArgumentList '/?' -PassThru -NoNewWindow `
+                -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'mtprobe.out') `
+                -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'mtprobe.err')
+            if (-not $p.WaitForExit(10000)) { try { $p.Kill() } catch { }; return $false }
+            # mt.exe prints usage and exits non-zero for '/?'; success is simply that it started.
+            return $true
+        } catch {
+            return $false
+        }
+    }
+
+    # Find a runnable x64 mt.exe. The Windows SDK ships mt.exe under per-architecture
+    # subfolders (x64, x86, arm64); picking the first one found can select an arm64 binary
+    # that cannot run on the x64 build runner, so restrict the search to x64 folders and
+    # verify the candidate actually starts before using it.
     $mtPath = $null
     $mtCmd = Get-Command mt.exe -ErrorAction SilentlyContinue
-    if ($mtCmd) { $mtPath = $mtCmd.Source }
+    if ($mtCmd -and (Test-MtRunnable $mtCmd.Source)) { $mtPath = $mtCmd.Source }
     if (-not $mtPath) {
         foreach ($sdkRoot in @('C:\Program Files (x86)\Windows Kits\10\bin', 'C:\Program Files\Windows Kits\10\bin')) {
             if (Test-Path $sdkRoot) {
-                $candidate = Get-ChildItem -Path $sdkRoot -Filter mt.exe -Recurse -Depth 3 -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($candidate) { $mtPath = $candidate.FullName; break }
+                $candidates = Get-ChildItem -Path $sdkRoot -Filter mt.exe -Recurse -Depth 4 -ErrorAction SilentlyContinue |
+                    Where-Object { $_.FullName -match '\\x64\\mt\.exe$' } |
+                    Sort-Object FullName -Descending
+                foreach ($candidate in $candidates) {
+                    if (Test-MtRunnable $candidate.FullName) { $mtPath = $candidate.FullName; break }
+                }
+                if ($mtPath) { break }
             }
         }
     }
