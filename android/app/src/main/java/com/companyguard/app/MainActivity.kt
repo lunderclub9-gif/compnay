@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.companyguard.app.ui.screens.DashboardScreen
+import com.companyguard.app.ui.screens.EmployeesScreen
 import com.companyguard.app.ui.screens.LoginScreen
 import com.companyguard.app.ui.screens.PairingScreen
 import com.companyguard.app.ui.screens.RemindersScreen
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
                         onReminders = { navController.navigate("reminders") },
                         onV1Records = { navController.navigate("v1-records") },
                         onVehicles = { navController.navigate("vehicles") },
+                        onEmployees = { navController.navigate("employees") },
                         onLogout = {
                             auth.logout()
                             navController.navigate("login") {
@@ -78,6 +80,9 @@ class MainActivity : ComponentActivity() {
                 }
                 composable("vehicles") {
                     VehiclesScreen(ServiceLocator.vehicleRepository) { navController.popBackStack() }
+                }
+                composable("employees") {
+                    EmployeesScreen(ServiceLocator.employeeRepository) { navController.popBackStack() }
                 }
             }
         }
