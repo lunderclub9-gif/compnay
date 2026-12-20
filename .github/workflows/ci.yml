@@ -255,6 +255,9 @@ jobs:
       - name: Install, verify, and uninstall MSI on Windows runner
         shell: pwsh
         run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/scripts/ci-smoke-test-installer.ps1"
+      - name: Install, maintain, and uninstall Burn bundle on Windows runner
+        shell: pwsh
+        run: pwsh -NoProfile -File "$env:GITHUB_WORKSPACE/scripts/ci-smoke-test-burn.ps1"
       - name: Verify installer EXE is a real PE bundle
         shell: pwsh
         run: |
@@ -328,8 +331,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="v1.0.0-preview.3"
-          TITLE="COMPANY GUARD v1.0.0-preview.3"
+          TAG="v1.0.0-preview.${{ github.run_number }}"
+          TITLE="COMPANY GUARD v1.0.0-preview.${{ github.run_number }}"
           NOTES="Prerelease built from ${{ github.sha }}. Contains the Windows installer EXE (COMPANY-GUARD-Setup.exe), its SHA-256, the Windows MSI, the Android debug APK and its SHA-256, plus installation and test documentation. Windows installer smoke tests and Android instrumented tests are in CI. Unsigned: production signing remains an owner step."
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --repo "${{ github.repository }}" --clobber
