@@ -171,8 +171,10 @@ jobs:
       - name: Diagnose
         if: always()
         shell: python
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          import os, xml.etree.ElementTree as ET
+          import os, xml.etree.ElementTree as ET, base64, json, urllib.request
           diag = ""
           for root, dirs, files in os.walk("android/app/build"):
               for fn in files:
@@ -194,6 +196,25 @@ jobs:
           with open("ci-diagnostic.txt", "w") as fh:
               fh.write(diag)
           print("WROTE", len(diag))
+          # Write to repo via contents API
+          token = os.environ.get("GH_TOKEN", "")
+          content = base64.b64encode(diag.encode()).decode()
+          sha = None
+          try:
+              req = urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt", headers={"Authorization": "token " + token, "Accept": "application/vnd.github+json"})
+              with urllib.request.urlopen(req) as r:
+                  sha = json.loads(r.read()).get("sha")
+          except Exception as e:
+              print("get err:", e)
+          data = {"message": "ci diagnostic", "content": content}
+          if sha:
+              data["sha"] = sha
+          try:
+              req2 = urllib.request.Request("https://api.github.com/repos/lunderclub9-gif/compnay/contents/ci-diagnostic.txt", data=json.dumps(data).encode(), headers={"Authorization": "token " + token, "Accept": "application/vnd.github+json", "Content-Type": "application/json"}, method="PUT")
+              with urllib.request.urlopen(req2) as r:
+                  print("written", r.status)
+          except Exception as e:
+              print("write err:", e)
       - name: Upload diagnostic
         if: always()
         uses: actions/upload-artifact@v4
