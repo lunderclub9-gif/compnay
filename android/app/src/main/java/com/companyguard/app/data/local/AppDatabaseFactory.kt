@@ -79,6 +79,8 @@ object AppDatabaseFactory {
         if (!encryptedFile.renameTo(databaseFile)) {
             throw IllegalStateException("Conversion de la base locale impossible (renommage).")
         }
+        databaseFile.setWritable(true)
+        databaseFile.setReadable(true)
     }
 
     /** Keeps an unreadable database aside instead of deleting it. */
