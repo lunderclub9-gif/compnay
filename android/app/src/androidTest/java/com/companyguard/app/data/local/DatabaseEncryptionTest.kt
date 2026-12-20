@@ -112,8 +112,7 @@ class DatabaseEncryptionTest {
     }
 
     private fun removeDatabase() {
-        listOf("", "-wal", "-shm", "-journal").forEach {
-            context.getDatabasePath(AppDatabaseFactory.DATABASE_NAME + it).delete()
-        }
+        val parent = context.getDatabasePath(AppDatabaseFactory.DATABASE_NAME).parentFile ?: return
+        parent.listFiles()?.filter { it.name.startsWith(AppDatabaseFactory.DATABASE_NAME) }?.forEach { it.delete() }
     }
 }
