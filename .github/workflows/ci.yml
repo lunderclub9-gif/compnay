@@ -171,8 +171,29 @@ jobs:
       - name: Diagnose
         if: always()
         run: |
-          echo "hello world" > ci-diagnostic.txt
-          cat ci-diagnostic.txt
+          DIAG=""
+          for f in $(find android/app/build -name '*.xml' 2>/dev/null); do
+            DIAG="$DIAG
+===== $f =====
+"
+            DIAG="$DIAG$(python3 - "$f" <<'PY'
+import sys, xml.etree.ElementTree as ET
+f=sys.argv[1]
+try:
+    tree=ET.parse(f)
+except Exception as e:
+    print("parse err", e); sys.exit(0)
+for tc in tree.iter("testcase"):
+    for fl in tc.findall("failure")+tc.findall("error"):
+        print("FAIL", tc.get("classname"), tc.get("name"), "::", (fl.get("message","") or "")[:500])
+        print((fl.text or "")[:3000])
+PY
+)"
+          done
+          if [ -z "$DIAG" ]; then DIAG="No XML found"; fi
+          echo "$DIAG" > ci-diagnostic.txt
+          echo "WROTE_FILE"
+          wc -c ci-diagnostic.txt
       - name: Upload diagnostic
         if: always()
         uses: actions/upload-artifact@v4
