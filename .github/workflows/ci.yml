@@ -213,7 +213,7 @@ jobs:
         if: always()
         shell: python
         run: |
-          import os, xml.etree.ElementTree as ET, urllib.request
+          import os, xml.etree.ElementTree as ET
           diag = ""
           for root, dirs, files in os.walk("android/app/build"):
               for fn in files:
@@ -232,24 +232,18 @@ jobs:
                           diag += (fl.text or "")[:3000] + "\n"
           if not diag.strip():
               diag = "No XML found"
-          with open("ci-diagnostic.txt", "w") as fh:
-              fh.write(diag)
-          print("WROTE", len(diag))
-          # Upload to transfer.sh
-          try:
-              data = diag.encode()
-              req = urllib.request.Request("https://transfer.sh/ci-diagnostic.txt", data=data, method="PUT")
-              with urllib.request.urlopen(req) as r:
-                  print("URL:", r.read().decode())
-          except Exception as e:
-              print("upload err:", e)
-      - name: Upload diagnostic
+          # Truncate to fit in commit message
+          msg = diag[:6000]
+          with open("diag_msg.txt", "w") as fh:
+              fh.write(msg)
+          print("WROTE", len(msg))
+      - name: Commit diagnostic as message
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ci-diagnostic-file
-          path: ci-diagnostic.txt
-          if-no-files-found: error
+        run: |
+          git config user.email "ci@example.com"
+          git config user.name "ci"
+          git commit --allow-empty -m "$(cat diag_msg.txt)" 2>&1 || echo "commit failed"
+          git push origin HEAD:feature/company-guard-v1-complete 2>&1 || echo "push failed"
       - name: Upload instrumented test reports
         if: always()
         uses: actions/upload-artifact@v4
