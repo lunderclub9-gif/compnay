@@ -19,6 +19,8 @@ CREATE TABLE vehicle (
     created_at_utc              TEXT    NOT NULL,
     updated_at_utc              TEXT    NOT NULL,
     revision                    INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+    origin_device_id            TEXT    NULL,
+    change_seq                  INTEGER NOT NULL DEFAULT 0,
     deleted_at_utc              TEXT    NULL
 ) STRICT;
 
@@ -27,15 +29,15 @@ CREATE INDEX ix_vehicle_active ON vehicle (status, deleted_at_utc);
 CREATE INDEX ix_vehicle_type ON vehicle (vehicle_type);
 CREATE INDEX ix_vehicle_registration ON vehicle (registration);
 
-CREATE TABLE IF NOT EXISTS maintenance_record (
+CREATE TABLE vehicle_maintenance (
     id                  TEXT    NOT NULL PRIMARY KEY,
     vehicle_id          TEXT    NOT NULL REFERENCES vehicle (id) ON DELETE CASCADE ON UPDATE CASCADE,
     performed_at_utc    TEXT    NOT NULL,
     description         TEXT    NOT NULL,
     performed_by_user_id TEXT  NULL REFERENCES app_user (id) ON DELETE SET NULL ON UPDATE CASCADE,
     next_due_utc        TEXT    NULL,
-    created_at_utc      TEXT    NOT NULL,
-    revision            INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
-    deleted_at_utc      TEXT    NULL
+    created_at_utc      TEXT    NOT NULL
 ) STRICT;
+
+CREATE INDEX ix_vehicle_maintenance_vehicle ON vehicle_maintenance (vehicle_id, performed_at_utc);
 

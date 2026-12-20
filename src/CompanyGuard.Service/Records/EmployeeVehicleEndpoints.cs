@@ -196,7 +196,7 @@ public static class EmployeeVehicleEndpoints
             if (!v.Value.Perms.Contains(Permissions.VehicleRead)) return Forbidden();
             var vehicle = store.GetVehicle(id);
             if (vehicle is null || vehicle.UserId != v.Value.UserId) return Results.NotFound();
-            return Results.Ok(store.ListMaintenance(id).ToList());
+            return Results.Ok(store.ListVehicleMaintenance(id).ToList());
         });
         group.MapPost("/vehicles/{id}/maintenance", (string id, HttpContext ctx, MaintenanceCreateRequest req) =>
         {
@@ -214,7 +214,7 @@ public static class EmployeeVehicleEndpoints
                 NextDueUtc = req.NextDueUtc,
                 CreatedAtUtc = DateTimeOffset.UtcNow,
             };
-            store.AddMaintenance(maintenance);
+            store.AddVehicleMaintenance(maintenance);
             store.BumpSyncRevision("vehicle", id);
             return Results.Ok(maintenance);
         });

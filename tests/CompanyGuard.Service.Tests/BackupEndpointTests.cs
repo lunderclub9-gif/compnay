@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using CompanyGuard.Contracts;
 using CompanyGuard.Service.Configuration;
@@ -101,6 +102,104 @@ public sealed class BackupEndpointTests
         var list = await listResp.Content.ReadFromJsonAsync<List<BackupListItem>>();
         Assert.NotNull(list);
         Assert.Single(list!);
+    }
+
+    [Fact]
+    public async Task BackupIncludesDocumentAttachments()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.Prefix + "/admin"))
+        { Content = JsonContent.Create(new AdminAccountCreateRequest("admin", "Administrateur", Password)) })
+        {
+            req.Headers.Add(SetupHeaders.FirstRunToken, token);
+            using var resp = await fixture.Client.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+        }
+        using var loginResp = await fixture.Client.PostAsJsonAsync(fixture.Url(ApiRoutes.Auth.Login), new LoginRequest("admin", Password));
+        var login = await loginResp.Content.ReadFromJsonAsync<LoginResponse>();
+
+        // Create a document with an uploaded version (attachment).
+        using var docReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Create))
+        { Content = JsonContent.Create(new DocumentCreateRequest("Doc attach", "desc", "text/plain", null)) };
+        docReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
+        using var docResp = await fixture.Client.SendAsync(docReq);
+        docResp.EnsureSuccessStatusCode();
+        var doc = await docResp.Content.ReadFromJsonAsync<DocumentDto>();
+
+        var payload = System.Text.Encoding.UTF8.GetBytes("attachment content");
+        using var content = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(payload);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        content.Add(fileContent, "file", "attach.txt");
+        using var uploadReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Documents.Versions(doc!.Id))) { Content = content };
+        uploadReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var uploadResp = await fixture.Client.SendAsync(uploadReq);
+        uploadResp.EnsureSuccessStatusCode();
+
+        // Run backup.
+        using var runReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Backup.Run))
+        { Content = JsonContent.Create(new BackupRunRequest(null, "local", "daily")) };
+        runReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var runResp = await fixture.Client.SendAsync(runReq);
+        runResp.EnsureSuccessStatusCode();
+        var run = await runResp.Content.ReadFromJsonAsync<BackupRunResponse>();
+        Assert.NotNull(run);
+
+        // Verify the backup zip contains blob files.
+        var backupFile = System.IO.Directory.GetFiles(fixture.Paths.BackupDirectory).First(f => f.Contains(run.Id));
+        using var zip2 = ZipFile.OpenRead(backupFile);
+        Assert.Contains(zip2.Entries, e => e.FullName.StartsWith("blobs/"));
+        Assert.Contains(zip2.Entries, e => e.FullName == "companyguard.db");
+    }
+
+    [Fact]
+    public async Task CorruptedBackupIsRejectedOnVerifyAndRestore()
+    {
+        using var directory = new TempDirectory();
+        await using var fixture = await ServiceFixture.StartAsync(directory);
+        var token = fixture.TokenStore.Read().Token;
+
+        using (var req = new HttpRequestMessage(HttpMethod.Post, fixture.Url(SetupRoutes.Prefix + "/admin"))
+        { Content = JsonContent.Create(new AdminAccountCreateRequest("admin", "Administrateur", Password)) })
+        {
+            req.Headers.Add(SetupHeaders.FirstRunToken, token);
+            using var resp = await fixture.Client.SendAsync(req);
+            resp.EnsureSuccessStatusCode();
+        }
+        using var loginResp = await fixture.Client.PostAsJsonAsync(fixture.Url(ApiRoutes.Auth.Login), new LoginRequest("admin", Password));
+        var login = await loginResp.Content.ReadFromJsonAsync<LoginResponse>();
+
+        using var runReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Backup.Run))
+        { Content = JsonContent.Create(new BackupRunRequest(null, "local", "daily")) };
+        runReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
+        using var runResp = await fixture.Client.SendAsync(runReq);
+        runResp.EnsureSuccessStatusCode();
+        var run = await runResp.Content.ReadFromJsonAsync<BackupRunResponse>();
+
+        // Corrupt the backup file bytes.
+        var backupFile = System.IO.Directory.GetFiles(fixture.Paths.BackupDirectory).First(f => f.Contains(run!.Id));
+        var bytes = System.IO.File.ReadAllBytes(backupFile);
+        bytes[bytes.Length / 2] ^= 0xFF;
+        System.IO.File.WriteAllBytes(backupFile, bytes);
+
+        // Verify should report integrity failure.
+        using var verifyReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Backup.Verify))
+        { Content = JsonContent.Create(new BackupVerifyRequest(run!.Id, null)) };
+        verifyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var verifyResp = await fixture.Client.SendAsync(verifyReq);
+        verifyResp.EnsureSuccessStatusCode();
+        var verify = await verifyResp.Content.ReadFromJsonAsync<BackupVerifyResponse>();
+        Assert.False(verify!.IntegrityOk);
+
+        // Restore should reject (400).
+        using var restoreReq = new HttpRequestMessage(HttpMethod.Post, fixture.Url(ApiRoutes.Backup.Restore))
+        { Content = JsonContent.Create(new BackupRestoreRequest(run.Id, null, null)) };
+        restoreReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+        using var restoreResp = await fixture.Client.SendAsync(restoreReq);
+        Assert.Equal(HttpStatusCode.BadRequest, restoreResp.StatusCode);
     }
 
     private sealed class ServiceFixture : IAsyncDisposable

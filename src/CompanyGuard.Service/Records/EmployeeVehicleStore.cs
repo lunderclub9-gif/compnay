@@ -175,6 +175,47 @@ public sealed partial class RecordStore
         cmd.Parameters.AddWithValue("$origin", (object?)v.OriginDeviceId ?? DBNull.Value);
     }
 
+    // ---------- vehicle maintenance ----------
+    public MaintenanceRecord AddVehicleMaintenance(MaintenanceRecord m)
+    {
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """INSERT INTO vehicle_maintenance (id,vehicle_id,performed_at_utc,description,performed_by_user_id,next_due_utc,created_at_utc) VALUES ($id,$vehicle,$perf,$desc,$by,$next,$created);""";
+        cmd.Parameters.AddWithValue("$id", m.Id);
+        cmd.Parameters.AddWithValue("$vehicle", m.AssetId);
+        cmd.Parameters.AddWithValue("$perf", m.PerformedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("$desc", m.Description);
+        cmd.Parameters.AddWithValue("$by", (object?)m.PerformedByUserId ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$next", m.NextDueUtc.HasValue ? m.NextDueUtc.Value.ToString("O", CultureInfo.InvariantCulture) : (object)DBNull.Value);
+        cmd.Parameters.AddWithValue("$created", m.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        cmd.ExecuteNonQuery();
+        return m;
+    }
+
+    public IReadOnlyList<MaintenanceRecord> ListVehicleMaintenance(string vehicleId)
+    {
+        using var conn = _factory.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT id,vehicle_id,performed_at_utc,description,performed_by_user_id,next_due_utc,created_at_utc FROM vehicle_maintenance WHERE vehicle_id=$vehicle ORDER BY performed_at_utc DESC;";
+        cmd.Parameters.AddWithValue("$vehicle", vehicleId);
+        using var r = cmd.ExecuteReader();
+        var list = new List<MaintenanceRecord>();
+        while (r.Read())
+        {
+            list.Add(new MaintenanceRecord
+            {
+                Id = r.GetString(0),
+                AssetId = r.GetString(1),
+                PerformedAtUtc = DateTimeOffset.Parse(r.GetString(2), CultureInfo.InvariantCulture),
+                Description = r.GetString(3),
+                PerformedByUserId = r.IsDBNull(4) ? null : r.GetString(4),
+                NextDueUtc = r.IsDBNull(5) ? null : DateTimeOffset.Parse(r.GetString(5), CultureInfo.InvariantCulture),
+                CreatedAtUtc = DateTimeOffset.Parse(r.GetString(6), CultureInfo.InvariantCulture),
+            });
+        }
+        return list;
+    }
+
     private static Vehicle ReadVehicle(SqliteDataReader r)
     {
         return new Vehicle
