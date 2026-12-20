@@ -89,61 +89,11 @@ try {
     $manifestPath = Join-Path $extractDir 'manifest.xml'
     if (Test-Path $manifestPath) { Get-Content $manifestPath | ForEach-Object { Write-Host $_ } }
 
-    # Embed an application manifest that declares Windows 10/11 support into the Burn EXE.
-    # Without it Windows reports VersionNT 603 / build 9600 (Windows 8.1) to the installer,
-    # which breaks OS detection for everything launched from the bundle.
-    # The lookup is bounded (max depth 3) so it can never hang the build on a large SDK tree.
-    function Test-MtRunnable {
-        param([string]$Path)
-        try {
-            $p = Start-Process -FilePath $Path -ArgumentList '/?' -PassThru -NoNewWindow `
-                -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'mtprobe.out') `
-                -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'mtprobe.err')
-            if (-not $p.WaitForExit(10000)) { try { $p.Kill() } catch { }; return $false }
-            # mt.exe prints usage and exits non-zero for '/?'; success is simply that it started.
-            return $true
-        } catch {
-            return $false
-        }
-    }
+    # Do not post-process the Burn bundle with mt.exe after WiX links it.
+    # Burn appends its package container to the PE image; rewriting resources after linking
+    # can discard the appended container and leave only the small bootstrapper stub.
+    # The bundle is validated by extracting its embedded MSI in the CI workflow.
 
-    # Find a runnable x64 mt.exe. The Windows SDK ships mt.exe under per-architecture
-    # subfolders (x64, x86, arm64); picking the first one found can select an arm64 binary
-    # that cannot run on the x64 build runner, so restrict the search to x64 folders and
-    # verify the candidate actually starts before using it.
-    $mtPath = $null
-    $mtCmd = Get-Command mt.exe -ErrorAction SilentlyContinue
-    if ($mtCmd -and (Test-MtRunnable $mtCmd.Source)) { $mtPath = $mtCmd.Source }
-    if (-not $mtPath) {
-        foreach ($sdkRoot in @('C:\Program Files (x86)\Windows Kits\10\bin', 'C:\Program Files\Windows Kits\10\bin')) {
-            if (Test-Path $sdkRoot) {
-                $candidates = Get-ChildItem -Path $sdkRoot -Filter mt.exe -Recurse -Depth 4 -ErrorAction SilentlyContinue |
-                    Where-Object { $_.FullName -match '\\x64\\mt\.exe$' } |
-                    Sort-Object FullName -Descending
-                foreach ($candidate in $candidates) {
-                    if (Test-MtRunnable $candidate.FullName) { $mtPath = $candidate.FullName; break }
-                }
-                if ($mtPath) { break }
-            }
-        }
-    }
-    if ($mtPath) {
-        $manifestPath = Join-Path $PSScriptRoot 'CompanyGuard.Setup.manifest'
-        $exePath = Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.exe'
-        $mtProc = Start-Process -FilePath $mtPath `
-            -ArgumentList @('/manifest', $manifestPath, "/outputresource:$exePath;#1") `
-            -Wait -PassThru -NoNewWindow `
-            -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'mt.out') `
-            -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'mt.err')
-        if ($mtProc.ExitCode -ne 0 -or -not $mtProc.HasExited) {
-            Write-Warning "mt.exe n'a pas pu intégrer le manifeste dans l'EXE (code $($mtProc.ExitCode)). L'EXE reste sans manifeste Windows 10."
-            Get-Content (Join-Path $env:RUNNER_TEMP 'mt.err') -ErrorAction SilentlyContinue | Write-Host
-        } else {
-            Write-Host 'Manifeste Windows 10/11 intégré dans COMPANY-GUARD-Setup.exe.'
-        }
-    } else {
-        Write-Warning "mt.exe introuvable : le manifeste Windows 10/11 n'a pas été intégré dans COMPANY-GUARD-Setup.exe."
-    }
 }
 finally {
     Pop-Location
