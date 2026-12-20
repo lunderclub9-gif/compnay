@@ -49,6 +49,8 @@ if ($SkipInstaller) {
 Write-Host '3/4 Génération du paquet WiX (MSI)'
 wix extension add --global WixToolset.Firewall.wixext/5.0.1
 if ($LASTEXITCODE -ne 0) { throw "WiX Firewall extension installation failed." }
+wix extension add --global WixToolset.BootstrapperApplications.wixext/5.0.1
+if ($LASTEXITCODE -ne 0) { throw "WiX BootstrapperApplications extension installation failed." }
 Push-Location $PSScriptRoot
 try {
     wix build -ext WixToolset.Firewall.wixext/5.0.1 -arch x64 -o (Join-Path $PSScriptRoot 'COMPANY-GUARD-Setup.msi') Package.wxs
