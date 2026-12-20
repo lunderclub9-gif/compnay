@@ -100,7 +100,10 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
-          cache-dependency-path: android/**/*.gradle*
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
+            android/gradle/libs.versions.toml
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools'
@@ -164,7 +167,26 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
+          script: |
+            cd android
+            set +e
+            for attempt in 1 2 3; do
+              echo "Instrumented test attempt $attempt/3"
+              ./gradlew --no-daemon --max-workers=2 --no-parallel connectedDebugAndroidTest --stacktrace 2>&1 | tee "gradle-instrumented-attempt-$attempt.log"
+              result=${PIPESTATUS[0]}
+              if [ "$result" -eq 0 ]; then exit 0; fi
+              if ! grep -Eqi 'HTTP 429|status code 429|Too Many Requests|HTTP 50[234]|status code 50[234]' "gradle-instrumented-attempt-$attempt.log"; then
+                echo "Gradle failed for a non-transient reason; not retrying (exit $result)."
+                exit "$result"
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                delay=$((attempt * 20))
+                echo "Transient repository throttling detected; retrying after ${delay}s."
+                sleep "$delay"
+              fi
+            done
+            echo 'Gradle dependency repository remained unavailable after 3 attempts.'
+            exit 1
           disable-animations: true
           emulator-boot-timeout: 600
       - name: Diagnose instrumented test failures
