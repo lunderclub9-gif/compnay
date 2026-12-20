@@ -168,7 +168,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
       - name: Diagnose instrumented test failures
-        if: always()
+        if: failure()
         run: |
           out=$( {
             echo 'ALL XML FILES:'

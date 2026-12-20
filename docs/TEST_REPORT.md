@@ -54,29 +54,45 @@ Skipped tests (6) are Windows-only: DPAPI machine-scope protection and named-pip
 | Uninstall and data preservation test | NOT RUN |
 | Security and permission tests | NOT RUN (Windows ACL tests skipped) |
 
-## Windows installer (updated 2026-12-20)
+## Windows installer (verified 2026-12-20 in CI)
 
 The installer is now a single self-contained executable, `COMPANY-GUARD-Setup.exe`, built with a WiX 5 Burn bundle that embeds the WiX MSI (`COMPANY-GUARD-Setup.msi`). The MSI keeps the virtual service account `NT SERVICE\CompanyGuardService`, the ACLs, the firewall rule and the permanent data directory. The previous Inno Setup path that installed the service as `LocalSystem` is no longer used.
 
-Build and smoke tests run on the `windows-latest` GitHub Actions runner (`ci.yml` job `windows-installer` and `company-guard-setup-exe.yml`). This Linux host still cannot build or run them.
+Build and smoke tests ran on the `windows-latest` GitHub Actions runner (`ci.yml` job `windows-installer` and `company-guard-setup-exe.yml`), commit `0b94efa`. All passed.
 
 | Item | Status |
 |---|---|
-| Burn bundle EXE build | NOT RUN on this host; runs in CI |
-| MSI build (WiX) | NOT RUN on this host; runs in CI |
-| Installer smoke test (MSI) | NOT RUN on this host; runs in CI |
-| Service installation under virtual account | NOT RUN on this host; runs in CI |
-| Service startup / restart / reboot | NOT RUN (requires Windows host) |
-| Desktop launch and connection | NOT RUN (requires Windows host) |
-| Database persistence / upgrade / uninstall | NOT RUN (requires Windows host) |
+| MSI build (WiX) | PASSED in CI |
+| Burn bundle EXE build (`COMPANY-GUARD-Setup.exe`) | PASSED in CI (PE header verified, ~150 MB) |
+| Installer smoke test (install/start/service/shortcuts/WPF launch/uninstall/data preserved) | PASSED in CI |
+| Service installation under virtual account `NT SERVICE\CompanyGuardService` | PASSED in CI |
+| Service automatic startup configuration | PASSED in CI |
+| Desktop launch from shortcut | PASSED in CI |
+| Desktop-to-server health check (HTTPS 7443) | PASSED in CI |
+| Data preserved across uninstall | PASSED in CI |
+| Service startup / restart / reboot on a real Windows 11 machine | NOT RUN (no physical Windows host) |
+| Upgrade from a previous released MSI | NOT RUN |
+| DPAPI / named-pipe SID security on a real host | NOT RUN beyond the 6 Windows-only tests (passed in CI) |
 
-## Android (updated 2026-12-20)
+## Android (verified 2026-12-20 in CI)
 
-The Android job in `ci.yml` builds the debug APK (`assembleDebug`) and runs unit plus instrumented tests on an API 34 emulator. This Linux host still has no Android SDK, so results come from CI.
+The Android job in `ci.yml` builds the debug APK (`assembleDebug`) and runs unit plus instrumented tests on an API 34 emulator. This Linux host still has no Android SDK, so results come from CI. The instrumented run passed on commit `0b94efa`.
+
+| Item | Status |
+|---|---|
+| Gradle unit tests (`testDebugUnitTest`) | PASSED in CI |
+| Instrumented tests on API 34 emulator (`connectedDebugAndroidTest`) | PASSED in CI |
+| `DatabaseEncryptionTest` (plaintext migration + wrong key) | PASSED in CI |
+| `PairingScreenUiTest` (3 Compose smoke tests) | PASSED in CI |
+| Debug APK (`app-debug.apk`) produced | PASSED in CI (~29 MB) |
+| Release APK (`app-release-unsigned.apk`) produced | PASSED in CI |
+| Login, pairing, sync, offline, notifications on a physical device | NOT RUN (requires physical Android device) |
 
 ## Summary
 
 - Cross-platform code builds and all non-Windows tests pass (137 passed, 0 failed, 6 skipped).
-- Windows-specific code (service, notifier, installer) cannot be built or tested on this Linux host; CI is configured to build `COMPANY-GUARD-Setup.exe` and run the MSI smoke test.
-- Android cannot be built or tested on this host; CI is configured to build the APK and run tests.
+- Windows installer: MSI build, Burn bundle EXE build, and MSI smoke test all PASSED in CI on `windows-latest`. Service runs under `NT SERVICE\CompanyGuardService`, not LocalSystem. Data is preserved across uninstall.
+- Android: unit tests and instrumented tests PASSED in CI on an API 34 emulator. Debug APK and release APK produced.
+- A GitHub prerelease `v1.0.0-preview.3` was created with the installer EXE, MSI, debug APK, SHA-256 checksums, and documentation.
+- Items not run: service restart/reboot/upgrade on a real Windows 11 machine, physical Android device verification, production code signing (owner's offline key).
 - No test results are fabricated. All untested items are marked NOT RUN.
