@@ -183,6 +183,10 @@ jobs:
           adb shell getprop sys.boot_completed
           echo "=== emu.log tail (pre-test) ==="
           tail -20 /tmp/emu.log
+          echo "=== smoke check ==="
+          adb shell echo hello
+          adb shell getprop ro.build.version.sdk
+          echo "=== boot ok ==="
           set +e
           cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace --tests "com.companyguard.app.SmokeTest"
           rc=$?
