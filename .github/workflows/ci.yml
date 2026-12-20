@@ -168,25 +168,29 @@ jobs:
           headless: true
           disable-animations: true
           emulator-boot-timeout: 600
-      - name: Emit failure annotations
-        if: failure()
+      - name: Diagnose instrumented test
+        if: always()
         run: |
-          for f in $(find android/app/build/outputs/androidTest-results -name '*.xml' 2>/dev/null); do
+          echo "=== build tree (xml) ==="
+          find android/app/build -name '*.xml' 2>/dev/null | head -20
+          echo "=== dirs ==="
+          find android/app/build -maxdepth 3 -type d 2>/dev/null | head -40
+          for f in $(find android/app/build -name '*.xml' 2>/dev/null); do
+            echo "::notice::FILE=$f"
+            head -c 1500 "$f" | tr '\n' ' ' | head -c 1500
+            echo
             python3 - "$f" <<'PY'
 import sys, xml.etree.ElementTree as ET
 f=sys.argv[1]
 try:
     tree=ET.parse(f)
 except Exception as e:
-    print(f"::error::cannot parse {f}: {e}")
+    print(f"::notice::cannot parse {f}: {e}")
     sys.exit(0)
 for tc in tree.iter("testcase"):
-    for fl in tc.findall("failure"):
-        msg = (fl.get("message","") or "").replace("\n"," ")[:400]
-        print(f"::error:: {tc.get('name')}: {msg}")
-    for er in tc.findall("error"):
-        msg = (er.get("message","") or "").replace("\n"," ")[:400]
-        print(f"::error:: {tc.get('name')}: {msg}")
+    for fl in tc.findall("failure")+tc.findall("error"):
+        msg = (fl.get("message","") or "").replace("\n"," ")[:500]
+        print(f"::notice::FAIL {tc.get('name')}: {msg}")
 PY
           done
       - name: Upload instrumented test reports
