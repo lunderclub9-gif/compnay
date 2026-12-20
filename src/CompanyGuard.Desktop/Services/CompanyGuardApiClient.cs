@@ -246,6 +246,26 @@ public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
         return await resp.Content.ReadFromJsonAsync<List<VehicleDto>>(ct) ?? new List<VehicleDto>();
     }
 
+    public async Task<VehicleDto?> UpdateVehicleAsync(string id, VehicleUpdateRequest request, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, ApiRoutes.Vehicles.Update(id))
+        {
+            Content = JsonContent.Create(request),
+        };
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<VehicleDto>(ct);
+    }
+
+    public async Task<bool> DeleteVehicleAsync(string id, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, ApiRoutes.Vehicles.Delete(id));
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode;
+    }
+
     public async Task<IReadOnlyList<MaintenanceDto>> ListVehicleMaintenanceAsync(string vehicleId, CancellationToken ct = default)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Vehicles.Maintenance(vehicleId));
@@ -587,6 +607,15 @@ public sealed class CompanyGuardApiClient : IDisposable, ISyncPushClient
         await using var src = await resp.Content.ReadAsStreamAsync(ct);
         await src.CopyToAsync(destination, ct);
         return true;
+    }
+
+    public async Task<IReadOnlyList<AssetDto>> ListAssetsAsync(CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, ApiRoutes.Assets.List);
+        AddAuth(req);
+        var resp = await _http.SendAsync(req, ct);
+        if (!resp.IsSuccessStatusCode) return Array.Empty<AssetDto>();
+        return await resp.Content.ReadFromJsonAsync<List<AssetDto>>(ct) ?? new List<AssetDto>();
     }
 
     public async Task<AssetDto?> CreateAssetAsync(AssetCreateRequest request, CancellationToken ct = default)

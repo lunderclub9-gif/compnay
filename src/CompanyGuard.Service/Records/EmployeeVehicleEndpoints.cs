@@ -62,6 +62,61 @@ public static class EmployeeVehicleEndpoints
             store.BumpSyncRevision("employee", e.Id);
             return Results.Ok(ToDto(store, e));
         });
+        group.MapPost("/employees/{id}/deactivate", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.EmployeeManage)) return Forbidden();
+            var existing = store.GetEmployee(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
+            var updated = new Employee
+            {
+                Id = existing.Id, UserId = existing.UserId, CreatedByUserId = existing.CreatedByUserId,
+                FirstName = existing.FirstName, LastName = existing.LastName, Email = existing.Email,
+                JobTitle = existing.JobTitle, Department = existing.Department, IsActive = false,
+                CreatedAtUtc = existing.CreatedAtUtc, UpdatedAtUtc = DateTimeOffset.UtcNow,
+                DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision,
+                OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
+            };
+            store.UpdateEmployee(updated);
+            store.BumpSyncRevision("employee", id);
+            return Results.Ok(ToDto(store, updated));
+        });
+        group.MapPost("/employees/{id}/reactivate", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.EmployeeManage)) return Forbidden();
+            var existing = store.GetEmployee(id);
+            if (existing is null || existing.UserId != v.Value.UserId) return Results.NotFound();
+            var updated = new Employee
+            {
+                Id = existing.Id, UserId = existing.UserId, CreatedByUserId = existing.CreatedByUserId,
+                FirstName = existing.FirstName, LastName = existing.LastName, Email = existing.Email,
+                JobTitle = existing.JobTitle, Department = existing.Department, IsActive = true,
+                CreatedAtUtc = existing.CreatedAtUtc, UpdatedAtUtc = DateTimeOffset.UtcNow,
+                DeletedAtUtc = existing.DeletedAtUtc, Revision = existing.Revision,
+                OriginDeviceId = existing.OriginDeviceId, ChangeSeq = existing.ChangeSeq,
+            };
+            store.UpdateEmployee(updated);
+            store.BumpSyncRevision("employee", id);
+            return Results.Ok(ToDto(store, updated));
+        });
+        group.MapGet("/employees/search", (string q, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.EmployeeRead)) return Forbidden();
+            var needle = q?.Trim() ?? string.Empty;
+            var list = store.ListEmployees(v.Value.UserId)
+                .Where(employee =>
+                    string.IsNullOrEmpty(needle) ||
+                    employee.FirstName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    employee.LastName.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    employee.Email.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                    (employee.JobTitle?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (employee.Department?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false))
+                .Select(employee => ToDto(store, employee))
+                .ToList();
+            return Results.Ok(list);
+        });
         group.MapDelete("/employees/{id}", (string id, HttpContext ctx) =>
         {
             var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
@@ -134,6 +189,34 @@ public static class EmployeeVehicleEndpoints
             store.DeleteVehicle(id);
             store.BumpSyncRevision("vehicle", id);
             return Results.NoContent();
+        });
+        group.MapGet("/vehicles/{id}/maintenance", (string id, HttpContext ctx) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.VehicleRead)) return Forbidden();
+            var vehicle = store.GetVehicle(id);
+            if (vehicle is null || vehicle.UserId != v.Value.UserId) return Results.NotFound();
+            return Results.Ok(store.ListMaintenance(id).ToList());
+        });
+        group.MapPost("/vehicles/{id}/maintenance", (string id, HttpContext ctx, MaintenanceCreateRequest req) =>
+        {
+            var v = Auth(ctx, tokens, identity); if (v is null) return Unauth();
+            if (!v.Value.Perms.Contains(Permissions.VehicleManage)) return Forbidden();
+            var vehicle = store.GetVehicle(id);
+            if (vehicle is null || vehicle.UserId != v.Value.UserId) return Results.NotFound();
+            var maintenance = new MaintenanceRecord
+            {
+                Id = Ids.NewString(),
+                AssetId = id,
+                PerformedAtUtc = req.PerformedAtUtc,
+                Description = req.Description,
+                PerformedByUserId = req.PerformedByUserId ?? v.Value.UserId,
+                NextDueUtc = req.NextDueUtc,
+                CreatedAtUtc = DateTimeOffset.UtcNow,
+            };
+            store.AddMaintenance(maintenance);
+            store.BumpSyncRevision("vehicle", id);
+            return Results.Ok(maintenance);
         });
     }
 
