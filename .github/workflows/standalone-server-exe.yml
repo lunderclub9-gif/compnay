@@ -1,0 +1,58 @@
+name: COMPANY GUARD standalone Windows server EXE
+
+on:
+  push:
+    branches:
+      - feature/company-guard-server-exe
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish self-contained Windows x64 server
+        shell: pwsh
+        run: |
+          dotnet publish src/CompanyGuard.Service/CompanyGuard.Service.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:DebugType=None -p:DebugSymbols=false `
+            -o "$env:GITHUB_WORKSPACE/publish/server"
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE/publish/server/CompanyGuard.Service.exe")) {
+            throw "Server EXE was not produced."
+          }
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE/publish/server/appsettings.json")) {
+            throw "appsettings.json was not included."
+          }
+
+      - name: Package standalone server
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "$env:GITHUB_WORKSPACE/publish/server/*" -DestinationPath "$env:GITHUB_WORKSPACE/COMPANY-GUARD-Server-Windows-x64.zip"
+          $hash = (Get-FileHash "$env:GITHUB_WORKSPACE/COMPANY-GUARD-Server-Windows-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  COMPANY-GUARD-Server-Windows-x64.zip" | Set-Content "$env:GITHUB_WORKSPACE/COMPANY-GUARD-Server-Windows-x64.zip.sha256"
+
+      - name: Publish GitHub release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "v1.0.0-server" `
+            "$env:GITHUB_WORKSPACE/COMPANY-GUARD-Server-Windows-x64.zip" `
+            "$env:GITHUB_WORKSPACE/COMPANY-GUARD-Server-Windows-x64.zip.sha256" `
+            --repo "$env:GITHUB_REPOSITORY" `
+            --title "COMPANY GUARD Standalone Server EXE" `
+            --notes "Standalone self-contained Windows x64 server build. Extract the ZIP to a folder and run CompanyGuard.Service.exe. Keep appsettings.json in the same folder. This is a diagnostic/manual server build; it does not install or register a Windows service. Existing COMPANY GUARD data is not deleted or migrated." `
+            --prerelease `
+            --target "$env:GITHUB_SHA"

@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -131,6 +131,52 @@ jobs:
             android/app/build/outputs/apk/release/app-release-unsigned.apk
             android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
           if-no-files-found: error
+          retention-days: 14
+
+  android-instrumented:
+    name: Android — instrumented tests (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: android/**/*.gradle*
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Install Android SDK platform and system image
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0" "system-images;android-34;google_apis;x86_64"
+      - name: Enable KVM
+        run: |
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+      - name: Make Gradle wrapper executable
+        working-directory: android
+        run: chmod +x ./gradlew
+      - name: Run instrumented tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: cd android && ./gradlew --no-daemon connectedDebugAndroidTest --stacktrace
+          headless: true
+          disable-animations: true
+          emulator-boot-timeout: 600
+      - name: Upload instrumented test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: company-guard-android-instrumented-reports
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/test-results/
+          if-no-files-found: warn
           retention-days: 14
 
   windows-installer:
