@@ -60,7 +60,7 @@ object AppDatabaseFactory {
         val encryptedFile = File(parent, "$DATABASE_NAME.enc")
         encryptedFile.delete()
 
-        val plaintext = SQLiteDatabase.openOrCreateDatabase(databaseFile.absolutePath, null)
+        val plaintext = SQLiteDatabase.openOrCreateDatabase(databaseFile, "", null, null)
         try {
             val path = encryptedFile.absolutePath.replace("'", "''")
             plaintext.rawExecSQL("ATTACH DATABASE '$path' AS encrypted KEY '$passphrase'")
