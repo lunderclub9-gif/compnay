@@ -67,6 +67,14 @@ jobs:
           if ([char]$bytes[0] -ne 'M' -or [char]$bytes[1] -ne 'Z') { throw 'COMPANY-GUARD-Setup.exe n''est pas un executable PE.' }
           Write-Host "Verified $exe ($($bytes.Length) bytes)."
 
+      - name: Generate installer EXE SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exe = 'src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe'
+          if (-not (Test-Path $exe)) { throw 'Installer EXE missing before checksum generation.' }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  COMPANY-GUARD-Setup.exe" | Set-Content "$exe.sha256" -Encoding ascii
+
       - name: Upload Windows installer EXE
         uses: actions/upload-artifact@v4
         with:

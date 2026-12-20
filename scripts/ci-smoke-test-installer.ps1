@@ -35,6 +35,10 @@ try {
         throw 'CompanyGuardService n''est pas configure pour demarrer automatiquement avec Windows.'
     }
 
+    if ($serviceConfiguration.StartName -ne 'NT SERVICE\CompanyGuardService') {
+        throw "Service must run as its virtual service account; actual account: $($serviceConfiguration.StartName)"
+    }
+
     if ($service.Status -ne 'Running') {
         try {
             Start-Service -Name 'CompanyGuardService' -ErrorAction Stop
@@ -72,6 +76,17 @@ try {
     if (-not (Test-Path $serviceExe)) { throw "Exécutable service absent: $serviceExe" }
     $health = Invoke-RestMethod -Uri 'https://localhost:7443/api/v1/health' -SkipCertificateCheck -TimeoutSec 10
     if ($health.Status -ne 'ok') { throw 'Le service local ne répond pas avec un état sain.' }
+
+    $firewallRule = Get-NetFirewallRule -DisplayName 'COMPANY GUARD API (LAN)' -ErrorAction Stop
+    $portFilter = $firewallRule | Get-NetFirewallPortFilter
+    $addressFilter = $firewallRule | Get-NetFirewallAddressFilter
+    if ($portFilter.Protocol -ne 'TCP' -or @($portFilter.LocalPort) -notcontains '7443') {
+        throw 'Firewall rule does not allow TCP 7443.'
+    }
+    if (@($addressFilter.RemoteAddress) -notcontains 'LocalSubnet') {
+        throw 'Firewall rule must be restricted to the local subnet.'
+    }
+    Write-Host 'Verified service identity and local-subnet firewall scope for TCP 7443.'
 
     $arpEntry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -eq 'COMPANY GUARD' } |
