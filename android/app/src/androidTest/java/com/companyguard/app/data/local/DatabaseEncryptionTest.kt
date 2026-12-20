@@ -52,9 +52,9 @@ class DatabaseEncryptionTest {
             "CREATE TABLE IF NOT EXISTS outbox (id TEXT NOT NULL PRIMARY KEY, entityType TEXT NOT NULL, " +
                 "entityId TEXT NOT NULL, operation TEXT NOT NULL, payloadJson TEXT, " +
                 "baseRevision INTEGER NOT NULL, idempotencyKey TEXT NOT NULL, " +
-                "createdAtUtc TEXT NOT NULL, attemptCount INTEGER NOT NULL DEFAULT 0, lastError TEXT)"
+                "createdAtUtc TEXT NOT NULL, attemptCount INTEGER NOT NULL, lastError TEXT)"
         )
-        plain.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS ix_outbox_idempotency ON outbox(idempotencyKey)")
+        plain.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_outbox_idempotencyKey ON outbox(idempotencyKey)")
         plain.execSQL("CREATE TABLE IF NOT EXISTS sync_state (key TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)")
         plain.execSQL(
             "CREATE TABLE IF NOT EXISTS sync_conflict (id TEXT NOT NULL PRIMARY KEY, " +
