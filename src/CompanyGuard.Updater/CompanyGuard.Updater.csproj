@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>CompanyGuard.Updater</RootNamespace>
     <AssemblyName>CompanyGuard.Updater</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>

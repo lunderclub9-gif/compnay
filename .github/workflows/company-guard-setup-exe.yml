@@ -1,0 +1,97 @@
+name: COMPANY GUARD Windows Setup EXE
+
+on:
+  push:
+    branches:
+      - feature/company-guard-setup-exe
+    paths:
+      - '.github/workflows/company-guard-setup-exe.yml'
+      - 'installer/**'
+      - 'src/**'
+      - 'Directory.*'
+      - '*.sln'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-setup:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDKs
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Install WiX 5 CLI
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.1
+          "C:\Users\runneradmin\.dotnet\tools" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build MSI and Burn bundle EXE
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'build.log'
+          $err = Join-Path $env:RUNNER_TEMP 'build.err'
+          $proc = Start-Process pwsh -ArgumentList '-NoProfile','-File', (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer/build.ps1') -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError $err -WorkingDirectory $env:GITHUB_WORKSPACE
+          $code = $proc.ExitCode
+          Write-Host '===== build.log (tail) ====='
+          Get-Content $log -Tail 30 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+          Write-Host '===== produced files ====='
+          Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE 'src/CompanyGuard.Installer') -Filter 'COMPANY-GUARD-Setup.*' | ForEach-Object { Write-Host "$($_.Name) = $($_.Length) bytes" }
+          if ($code -ne 0) {
+            $all = (Get-Content $log -ErrorAction SilentlyContinue) + (Get-Content $err -ErrorAction SilentlyContinue)
+            $relevant = $all | Where-Object { $_ -match 'error|wix|bundle|WIX' } | Select-Object -Last 25
+            $tailErr = (Get-Content $err -Tail 10 -ErrorAction SilentlyContinue) -join ' || '
+            Write-Host '===== build.log (tail) ====='
+            Get-Content $log -Tail 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+            Write-Host '===== build.err (tail) ====='
+            Get-Content $err -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+            exit 1
+          }
+
+      - name: Verify Burn bundle and embedded MSI payload
+        shell: pwsh
+        run: |
+          $exe = 'src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe'
+          if (-not (Test-Path $exe)) { throw 'COMPANY-GUARD-Setup.exe manquant.' }
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          if ($bytes.Length -lt 512KB) { throw "Burn EXE is unexpectedly small ($($bytes.Length) bytes)." }
+          if ([char]$bytes[0] -ne 'M' -or [char]$bytes[1] -ne 'Z') { throw 'COMPANY-GUARD-Setup.exe n''est pas un executable PE.' }
+
+          # A valid Burn bundle must contain the MSI payload, not merely a PE bootstrapper stub.
+          $extractDir = Join-Path $env:RUNNER_TEMP 'verify-burn-payload'
+          if (Test-Path $extractDir) { Remove-Item $extractDir -Recurse -Force }
+          New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+          & wix burn extract -o $extractDir -oba $extractDir $exe
+          if ($LASTEXITCODE -ne 0) { throw "WiX could not extract the Burn bundle (exit $LASTEXITCODE)." }
+          $msi = @(Get-ChildItem $extractDir -Recurse -File -Filter '*.msi')
+          if ($msi.Count -ne 1) { throw "Expected exactly one embedded MSI payload; found $($msi.Count)." }
+          if ($msi[0].Length -lt 10MB) { throw "Extracted MSI payload is unexpectedly small ($($msi[0].Length) bytes)." }
+          Write-Host "Verified Burn PE ($($bytes.Length) bytes) and embedded MSI payload ($($msi[0].Length) bytes)."
+
+      - name: Generate installer EXE SHA-256 checksum
+        shell: pwsh
+        run: |
+          $exe = 'src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe'
+          if (-not (Test-Path $exe)) { throw 'Installer EXE missing before checksum generation.' }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  COMPANY-GUARD-Setup.exe" | Set-Content "$exe.sha256" -Encoding ascii
+
+      - name: Upload Windows installer EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: company-guard-windows-setup-exe
+          path: |
+            src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe
+            src/CompanyGuard.Installer/COMPANY-GUARD-Setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 14

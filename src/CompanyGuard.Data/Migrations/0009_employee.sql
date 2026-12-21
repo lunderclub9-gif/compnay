@@ -14,6 +14,8 @@ CREATE TABLE employee (
     created_at_utc TEXT  NOT NULL,
     updated_at_utc TEXT  NOT NULL,
     revision      INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+    origin_device_id TEXT  NULL,
+    change_seq    INTEGER NOT NULL DEFAULT 0,
     deleted_at_utc TEXT  NULL
 ) STRICT;
 

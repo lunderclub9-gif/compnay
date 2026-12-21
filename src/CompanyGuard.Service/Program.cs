@@ -54,11 +54,20 @@ else
 
 if (OperatingSystem.IsWindows())
 {
-    var hardened = AclHardener.Harden(paths, AclHardener.CurrentAccountName());
+    var aclResults = new List<AclOperationResult>();
+    var hardened = AclHardener.Harden(paths, aclResults.Add);
     if (!hardened)
     {
-        await Console.Error.WriteLineAsync("COMPANY GUARD: les permissions des dossiers de données n'ont pas pu être appliquées.");
-        WriteStartupFailure(paths, "Les permissions des dossiers de données n'ont pas pu être appliquées.");
+        var failedAcls = string.Join(
+            Environment.NewLine,
+            aclResults.Where(result => !result.Succeeded).Select(result => result.Describe()));
+        await Console.Error.WriteLineAsync(
+            "COMPANY GUARD: les permissions des dossiers de données n'ont pas pu être appliquées." +
+            Environment.NewLine + failedAcls);
+        WriteStartupFailure(
+            paths,
+            "Les permissions des dossiers de données n'ont pas pu être appliquées.",
+            details: failedAcls);
         return 5;
     }
 }
@@ -108,13 +117,13 @@ catch (Exception exception)
 }
 
 
-static void WriteStartupFailure(GuardPaths paths, string message, Exception? exception = null)
+static void WriteStartupFailure(GuardPaths paths, string message, Exception? exception = null, string? details = null)
 {
     try
     {
         Directory.CreateDirectory(paths.LogDirectory);
         var logPath = Path.Combine(paths.LogDirectory, "service-startup.log");
-        var detail = exception?.ToString() ?? message;
+        var detail = details ?? exception?.ToString() ?? message;
         File.AppendAllText(logPath, $"[{DateTimeOffset.UtcNow:O}] {message}{Environment.NewLine}{detail}{Environment.NewLine}{Environment.NewLine}");
     }
     catch

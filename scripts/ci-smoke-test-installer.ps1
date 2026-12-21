@@ -1,5 +1,18 @@
 $ErrorActionPreference = 'Stop'
 
+$serviceSid = 'S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045'
+$forbiddenSids = @('S-1-1-0', 'S-1-5-11', 'S-1-5-32-545')
+
+function Get-AclSids {
+    param([string]$Path)
+    $acl = Get-Acl -LiteralPath $Path
+    $sids = @($acl.Access | ForEach-Object {
+        try { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }
+        catch { $_.IdentityReference.Value }
+    })
+    return [pscustomobject]@{ Acl = $acl; Sids = $sids }
+}
+
 $repoRoot = $env:GITHUB_WORKSPACE
 if ([string]::IsNullOrWhiteSpace($repoRoot)) { $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 $msi = Join-Path $repoRoot 'src/CompanyGuard.Installer/COMPANY-GUARD-Setup.msi'
@@ -33,6 +46,10 @@ try {
     $serviceConfiguration = Get-CimInstance Win32_Service -Filter "Name='CompanyGuardService'"
     if (-not $serviceConfiguration -or $serviceConfiguration.StartMode -ne 'Auto') {
         throw 'CompanyGuardService n''est pas configure pour demarrer automatiquement avec Windows.'
+    }
+
+    if ($serviceConfiguration.StartName -ne 'NT SERVICE\CompanyGuardService') {
+        throw "Service must run as its virtual service account; actual account: $($serviceConfiguration.StartName)"
     }
 
     if ($service.Status -ne 'Running') {
@@ -72,6 +89,46 @@ try {
     if (-not (Test-Path $serviceExe)) { throw "Exécutable service absent: $serviceExe" }
     $health = Invoke-RestMethod -Uri 'https://localhost:7443/api/v1/health' -SkipCertificateCheck -TimeoutSec 10
     if ($health.Status -ne 'ok') { throw 'Le service local ne répond pas avec un état sain.' }
+
+    # The installer owns and protects the data root; the service must leave that ACL unchanged.
+    $checkedDataRoot = Join-Path $env:ProgramData 'CompanyGuard'
+    $rootAcl = Get-AclSids $checkedDataRoot
+    if (-not $rootAcl.Acl.AreAccessRulesProtected) { throw 'Data root ACL must stay protected.' }
+    if ($rootAcl.Sids -notcontains $serviceSid) { throw 'Data root ACL must grant the virtual service SID.' }
+    if ($rootAcl.Sids -notcontains 'S-1-5-18' -or $rootAcl.Sids -notcontains 'S-1-5-32-544') { throw 'Data root ACL must keep SYSTEM and Administrators access.' }
+    foreach ($forbidden in $forbiddenSids) {
+        if ($rootAcl.Sids -contains $forbidden) { throw "Data root ACL must not grant $forbidden." }
+    }
+
+    # Service-created subdirectories are hardened with stable SIDs and no broad-user access.
+    foreach ($sub in @('db', 'config', 'logs', 'blobs', 'backups', 'backups-secondary', 'secrets', 'pki')) {
+        $subPath = Join-Path $checkedDataRoot $sub
+        if (-not (Test-Path -LiteralPath $subPath)) { throw "Service data directory missing: $subPath" }
+        $entry = Get-AclSids $subPath
+        if (-not $entry.Acl.AreAccessRulesProtected) { throw "ACL is not protected on $subPath." }
+        if ($entry.Sids -notcontains $serviceSid) { throw "Service SID missing from ACL on $subPath." }
+        if ($entry.Sids -notcontains 'S-1-5-18' -or $entry.Sids -notcontains 'S-1-5-32-544') { throw "SYSTEM/Administrators recovery access missing on $subPath." }
+        foreach ($forbidden in $forbiddenSids) {
+            if ($entry.Sids -contains $forbidden) { throw "Unauthorized SID $forbidden present on $subPath." }
+        }
+    }
+    Write-Host 'Verified protected data root ACL and least-privilege service subdirectory ACLs.'
+
+    # Recovery check: a stopped service must start again within the SCM timeout.
+    Restart-Service -Name 'CompanyGuardService' -Force
+    $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+    Write-Host 'Verified service restart within the 30 second SCM timeout.'
+
+    $firewallRule = Get-NetFirewallRule -DisplayName 'COMPANY GUARD API (LAN)' -ErrorAction Stop
+    $portFilter = $firewallRule | Get-NetFirewallPortFilter
+    $addressFilter = $firewallRule | Get-NetFirewallAddressFilter
+    if ($portFilter.Protocol -ne 'TCP' -or @($portFilter.LocalPort) -notcontains '7443') {
+        throw 'Firewall rule does not allow TCP 7443.'
+    }
+    if (@($addressFilter.RemoteAddress) -notcontains 'LocalSubnet') {
+        throw 'Firewall rule must be restricted to the local subnet.'
+    }
+    Write-Host 'Verified service identity and local-subnet firewall scope for TCP 7443.'
 
     $arpEntry = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
         Where-Object { $_.DisplayName -eq 'COMPANY GUARD' } |

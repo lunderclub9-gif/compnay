@@ -1,6 +1,6 @@
 # Windows installation
 
-1. Run `COMPANY-GUARD-Setup.msi` once to install COMPANY GUARD.
+1. Run `COMPANY-GUARD-Setup.exe` (or the MSI `COMPANY-GUARD-Setup.msi`) once to install COMPANY GUARD.
 2. Launch the WPF desktop application from the COMPANY GUARD desktop or Start menu shortcut. Both
    use the official application icon; no terminal or manual command is needed for daily use.
 3. The installer configures and starts `CompanyGuardService` automatically. It is set to start
