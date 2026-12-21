@@ -41,12 +41,12 @@ public sealed record AclOperationResult(
 /// The installer owns the data root (<c>C:\ProgramData\CompanyGuard</c>) and protects it with an
 /// explicit ACL that grants SYSTEM, local Administrators and the virtual service SID. The service
 /// preserves that ACL when it is correct. It repairs the root only when the ACL is not compliant,
-/// for example when ordinary <c>BUILTIN\Users</c> kept access from an older installation. The
+/// for example when ordinary local Users kept access from an older installation. The
 /// repair reuses the same three principals, so company data is never moved or deleted.
 /// <para>
-/// The service hardens the subdirectories it creates at runtime. Grants use stable Windows SIDs,
-/// never localized names such as <c>BUILTIN\Administrators</c>, which fail with error 1332 on
-/// French Windows. The result is the same on French, English or any other Windows installation.
+/// The service hardens the subdirectories it creates at runtime. Grants use stable Windows SIDs
+/// only. A localized group name fails with error 1332 on French Windows, so the code never passes
+/// an account or group name to <c>icacls</c>. The result is the same on every Windows language.
 /// </para>
 /// </remarks>
 public static class AclHardener
@@ -54,7 +54,7 @@ public static class AclHardener
     /// <summary>NT SERVICE\CompanyGuardService. Stable well-known SID of the virtual service account.</summary>
     public const string ServiceAccountSid = "S-1-5-80-2885596171-112276044-3251639568-3277530701-2095853045";
 
-    /// <summary>BUILTIN\Administrators. Stable SID, independent of the Windows display language.</summary>
+    /// <summary>Local Administrators (SID S-1-5-32-544). Independent of the Windows display language.</summary>
     public const string LocalAdministratorsSid = "S-1-5-32-544";
 
     /// <summary>NT AUTHORITY\SYSTEM. Stable SID.</summary>
@@ -178,8 +178,8 @@ public static class AclHardener
     /// <summary>
     /// Keeps the protected root ACL established by the installer when it is already correct.
     /// Otherwise replaces it with a protected ACL that grants full control to SYSTEM, local
-    /// Administrators and the virtual service SID only. This removes legacy <c>BUILTIN\Users</c>
-    /// access without touching any file inside the root.
+    /// Administrators and the virtual service SID only. This removes legacy Users-group access
+    /// without touching any file inside the root.
     /// </summary>
     public static AclOperationResult EnsureRootAcl(string root, string serviceSid = ServiceAccountSid)
     {

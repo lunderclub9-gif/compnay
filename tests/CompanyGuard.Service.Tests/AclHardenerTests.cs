@@ -19,6 +19,25 @@ public sealed class AclHardenerTests
     private const string UsersSid = "S-1-5-32-545";
 
     [Fact]
+    public void SourceNeverContainsLocalizedAccountOrGroupNames()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "CompanyGuard.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var source = File.ReadAllText(Path.Combine(
+            directory!.FullName, "src", "CompanyGuard.Service", "Configuration", "AclHardener.cs"));
+
+        // The English Administrators name fails with error 1332 on French Windows. The source
+        // must contain no localized account or group name; it uses S-1-5-32-544 instead.
+        Assert.DoesNotContain("BUILTIN\\", source);
+        Assert.Contains("S-1-5-32-544", source);
+    }
+
+    [Fact]
     public void HardenedDirectoriesExcludeTheInstallerOwnedRoot()
     {
         var paths = new GuardPaths(Path.Combine(Path.GetTempPath(), "companyguard-acl-root-check"));
